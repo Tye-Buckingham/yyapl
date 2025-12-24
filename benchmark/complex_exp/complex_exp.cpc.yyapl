@@ -1,0 +1,13 @@
+int _start(void)
+{
+	int a;
+	int b;
+	int c;
+	int d;
+
+	b <- (5);
+	a <- (10);
+	c <- (1);
+	d <- (1);
+	return ((a - d) + (b - c));
+}

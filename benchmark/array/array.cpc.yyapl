@@ -1,0 +1,17 @@
+byte array_add(b: byte[2])
+{
+	byte c;
+	c <- (b[0] + b[(1 + 0)]);
+	b[(1)] <- (0x10);
+	return (c);
+}
+
+byte _start(void)
+{
+	byte[2] a;
+	byte d;
+	a[0] <- (0x11);
+	a[1] <- (0x01);
+	d <- array_add(a);
+	return (a[(0)] + d);
+}

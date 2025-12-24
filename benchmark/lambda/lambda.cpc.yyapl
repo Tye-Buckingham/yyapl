@@ -1,0 +1,19 @@
+int _start(void)
+{
+	int ret;
+	fn(int) -> int a;
+	fn(int) -> int c;
+
+	a <- (b: int) -> int {
+	     b <- (b + 3);
+	     return (b);
+	};
+
+	ret <- a(ret);
+
+	c <- (a);
+
+	ret <- c(ret);
+
+	return (ret);
+}

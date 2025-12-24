@@ -1,0 +1,16 @@
+
+byte func1(a: byte, b: byte)
+{
+	byte dp;
+	dp <- (a + b);
+	return (dp);
+}
+
+byte _start(void)
+{
+	byte a;
+	byte b;
+	a <- (0x11); %> 17
+	b <- (0x01); %> 1
+	return func1(func1(a, a), func1(b, b));
+}

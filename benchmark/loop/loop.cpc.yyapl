@@ -1,0 +1,12 @@
+byte _start(void)
+{
+	byte a;
+	byte b;
+	b <- (0x0);
+	a <- (0x10);
+	((a) == (0x0)) {
+	      a <- (a - 0x1);
+	      b <- (b + 0x01);
+	}
+	return (b);
+}

@@ -1,0 +1,64 @@
+%> UART u <- "/dev/ttyACM1",230400;
+
+
+int _start(void) {
+  byte u;
+  shared real w;
+  int a;
+  real c;
+
+  u <- (0x10);
+
+  w <- (1.1 + (1.2 + 2.3));
+  w <- ((1.1 + 1.2) + 2.3);
+
+  ( 1 ) {
+    a <- (1);
+    return (1);
+  } ( 2 ) {
+    w <- c <- (2.0);
+    return (a);
+  } || {
+    u <- (u << b00000001);
+    return (u);
+  } && {
+    u <- (u + b11000001);
+    return (u);
+  }
+
+  %> broken :: x <-
+  (2) {
+    u <- (u << b00000011);
+    return (1);
+  } || {
+    u <- (u << b00000111);
+    return (2);
+  } && {
+    u <- (u << b00001111);
+    return (u);
+  }
+
+  u <- {
+    u <- (u);
+    return (u);
+  };
+
+  return real2int(w);
+
+}
+
+%> real func2(b : real) {
+%>     b <- (b + 2.0);
+%>     return func2(b);
+%> }
+
+int func3(a : byte) {
+     int i;
+     real r;
+     byte b;
+     i <- (1);
+     r <- (1.0);
+     %> broken :: b <- func(i, r);
+     %> broken :: _start(void);
+     return (i);
+}

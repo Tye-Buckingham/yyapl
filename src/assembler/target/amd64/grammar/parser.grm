@@ -1,0 +1,400 @@
+%debug
+%define parse.error verbose
+%define api.prefix {amd64}
+%code requires {
+    int amd64lex(void);
+    void amd64error(const char*);
+}
+
+%{
+
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "assembler.h"
+#include "hash_table.h"
+#include "entry.h"
+
+static char err[1024];
+
+%}
+
+%union {
+    int num;
+    double fp;
+    char* id;
+    char* reg;
+    char* label;
+    char* str;
+
+    int deref;
+    struct data_seg* data_seg;
+    struct mem_info* mem_info;
+    struct operand* operand;
+    struct instruction* instruction;
+}
+%token	<num>		AMD64_NUM
+%token	<str>		AMD64_STR
+%token	<num>		AMD64_IMM
+%token	<num>		AMD64_SCALE
+%token	<id>		AMD64_ID AMD64_MOV AMD64_SEC_ID
+%token	<label>		AMD64_LABEL
+%token	<reg>		AMD64_REG
+%token	<fp>		AMD64_FP
+%token AMD64_COMMA AMD64_LBRACK AMD64_RBRACK
+%token AMD64_PLUS AMD64_MINUS AMD64_DEREF
+%token AMD64_LOC AMD64_FILE AMD64_INCLUDE AMD64_QUAD AMD64_DBL
+%token AMD64_EQU AMD64_GLOBAL AMD64_SECTION
+%type	<operand>	operand operand_list base
+%type	<instruction>	instruction instruction_list equ loc file global section
+%type	<deref>		opt_deref
+%type	<num>		scale
+%type	<mem_info>	disp opt_disp
+%type	<id>		opt_reg
+%type	<data_seg>	quad dbl data_seg opt_data_seg
+%left AMD64_COMMA
+%left AMD64_PLUS
+%left AMD64_MINUS
+
+%start prog
+
+%%
+
+prog:       /* 	empty */
+	|	instruction_list
+		{
+		    assembler.to_assemble = $1;
+		    assembler.LC = 0;
+		}
+	;
+instruction_list:
+		instruction
+		{
+		    $$ = $1;
+		}
+	|	instruction_list instruction
+		{
+		    struct instruction* ins = $1;
+		    if (!$2) {
+			$$ = $1;
+		    }
+		    else {
+			int i = 0;
+			while (ins->next) {
+			    ins = ins->next;
+			}
+		        ins->next = $2;
+		        $$ = $1;
+		    }
+		}
+	;
+instruction:	AMD64_LABEL opt_data_seg
+		{
+		    $1[strlen($1) - 1] = '\0';
+		    if (assembler.pass == 1 && ht_lookup(assembler.sym_tab, $1, 0)) {
+			snprintf(err, sizeof(err), "Error: re-definition of symbol %s\n", $1);
+			amd64error(err);
+			free($1);
+			YYERROR;
+		    }
+
+                    if (assembler.pass == 1) {
+
+			struct sym* s = NULL;
+			int orig_sz = 0;  // label 0 for now??
+			// put quad & double into .data
+			if ($2) {
+			    int orig_sz = assembler.data_sz;
+			    switch ($2->type) {
+			    case DS_I:
+				assembler.data_sz += $2->size;
+				assembler.data = realloc(assembler.data, assembler.data_sz);
+				memcpy(&assembler.data[orig_sz], &$2->u.i, $2->size);
+				break;
+			    case DS_D:
+				assembler.data_sz += $2->size;
+				assembler.data = realloc(assembler.data, assembler.data_sz);
+				memcpy(&assembler.data[orig_sz], &$2->u.d, $2->size);
+			        break;
+		            }
+		            s = make_sym($1, orig_sz, DATA);
+		        }
+                        else {
+			    s = make_sym($1, assembler.LC, TEXT);
+			}
+		        s->entry.type = ENTRY_SYMBOL;
+
+			ht_add(assembler.sym_tab, (struct entry*)s);
+		    }
+                    free($1);
+                    $$ = Instruction();
+		}
+	|	equ
+		{
+		    $$ = $1;
+		}
+	|	loc
+		{
+		    $$ = $1;
+		}
+	|	file
+		{
+		    $$ = $1;
+		}
+	|	global
+		{
+		    $$ = $1;
+		}
+	|	section
+		{
+		    $$ = $1;
+		}
+	|	AMD64_ID operand_list
+		{
+		    struct instruction* i = assembler.complete_instruction($1, $2, &assembler.LC);
+		    if (!i) {
+			snprintf(err, sizeof(err), "Error: failed to get instruction %s\n", $1);
+			amd64error(err);
+			free($1);
+			YYERROR;
+		    }
+		    //assembler.LC += i->assembled.length;
+		    free($1);
+		    $$ = i;
+		}
+	|	error "\n" { amd64error("syntax error"); $$ = Instruction(); }
+	;
+operand_list:
+		/* empty */
+		{
+		    $$ = NULL;
+		}
+	|	operand
+		{
+		    $$ = $1;
+		}
+	|	operand_list AMD64_COMMA operand
+		{
+		    $3->next = $1;
+		    $$ = $3;
+		}
+	;
+operand:	base
+		{
+		    // $2->deref = $1;
+		    $$ = $1;
+		}
+	;
+scale:		AMD64_NUM
+		{
+		    if ($1 != 1 || $1 != 2 || $1 != 4 || $1 != 8) {
+			YYERROR;
+		    }
+		    $$ = $1;
+		}
+	;
+base:		AMD64_REG
+		{
+		    $$ = make_reg_operand($1);
+		}
+	|	AMD64_IMM
+		{
+		    $$ = make_imm_operand($1);
+		}
+	|	disp
+		{
+		    $$ = make_mem_operand(NULL, NULL, $1, 0);
+		}
+	|       opt_disp AMD64_LBRACK AMD64_REG AMD64_RBRACK
+		{
+		    /* (%rbp) | 10(%rbp) | name(%rbp) | name+10(%rbp) etc. */
+		    $$ = make_mem_operand($3, NULL, $1, 0);
+		}
+	|	opt_disp AMD64_LBRACK opt_reg AMD64_COMMA AMD64_REG AMD64_COMMA scale AMD64_RBRACK
+		{
+		    /* (%rbp, %rdi, 1) | name(,%rsi,8) etc. */
+		    $$ = make_mem_operand($3, $5, $1, $7);
+		}
+	;
+opt_reg:	/* empty */
+		{
+		    $$ = NULL;
+		}
+	|	AMD64_REG
+		{
+		    $$ = $1;
+		}
+	;
+opt_disp:	/* empty */
+		{
+		    $$ = 0;
+		}
+	|	disp
+		{
+		    $$ = $1;
+		}
+	;
+disp:		AMD64_ID
+		{
+		    struct entry* e = ht_lookup(assembler.sym_tab, $1, 0);
+		    if (assembler.pass == 2 && !e) {
+			snprintf(err, sizeof(err), "Warning: symbol not found %s\n", $1);
+			/* amd64error(err); */
+			/* free($1); */
+			/* exit(1); */
+			/* YYERROR; */
+		    }
+		    struct mem_info* mi = (struct mem_info*)calloc(1, sizeof(struct mem_info));
+                    struct reloc_info* ro = NULL;
+		    if (assembler.pass == 1) {
+			ro = Reloc_Info($1, NULL);
+			ro->entry.scope = -assembler.LC;
+			ht_add(assembler.rel_tab, (struct entry*)ro);
+			$$ = mi;
+		    }
+		    if (e && e->type == ENTRY_OFFSET) {
+			struct macro_offset* eo = (struct macro_offset*)e;
+			$$ = mi;
+			$$->disp = eo->offset;
+			printf("DEBUG :: got offset %d\n", $$->disp);
+		    }
+		    else if (e) { /* (e->type == ENTRY_REFERENCE) */
+			// handled by linker
+			// set offset when assembling
+			e = ht_lookup(assembler.rel_tab, $1, -assembler.LC);
+			ro = (struct reloc_info*)e;
+			mi->reloc = ro;
+			$$ = mi;
+		    } else {
+			$$ = NULL;
+		    }
+
+		}
+	|	AMD64_NUM
+		{
+		    struct mem_info* mi = (struct mem_info*)calloc(1, sizeof(struct mem_info));
+		    mi->disp = (int)$1;
+		    $$ = mi;
+		}
+	|	disp AMD64_PLUS disp
+		{
+		    struct mem_info* mi = (struct mem_info*)calloc(1, sizeof(struct mem_info));
+		    if ($1->disp && $3->disp) {
+			mi->disp = $1->disp + $3->disp;
+		    }
+		    else if ($1->disp && !$3->disp) {
+			mi->disp = $1->disp;
+			mi->reloc = $3->reloc;
+		    }
+		    else if (!$1->disp && $3->disp) {
+			mi->disp = $3->disp;
+			mi->reloc = $1->reloc;
+		    }
+		    else {
+			amd64error("two disp IDs");
+			YYERROR;
+		    }
+		    $$ = mi;
+		}
+	|	disp AMD64_MINUS disp
+		{
+		    struct mem_info* mi = (struct mem_info*)calloc(1, sizeof(struct mem_info));
+		    if ($1->disp && $3->disp) {
+			mi->disp = $1->disp - $3->disp;
+		    }
+		    else if ($1->disp && !$3->disp) {
+			mi->disp = $1->disp;
+			mi->reloc = $3->reloc;
+		    }
+		    else if (!$1->disp && $3->disp) {
+			mi->disp = $3->disp;
+			mi->reloc = $1->reloc;
+		    }
+		    else {
+			amd64error("two disp IDs");
+			YYERROR;
+		    }
+		    $$ = mi;
+		}
+	;
+opt_deref:	/* empty */
+		{
+		    $$ = 0;
+		}
+	|	AMD64_DEREF
+		{
+		    $$ = 1;
+		}
+	;
+equ:		AMD64_EQU AMD64_ID AMD64_COMMA disp
+		{
+		    struct entry* e = ht_lookup(assembler.sym_tab, $2, 0);
+		    if (assembler.pass == 0 && e) {
+			snprintf(err, sizeof(err), "Error: re-definition of symbol %s\n", $2);
+			amd64error(err);
+			free($2);
+			exit(1);
+			YYERROR;
+		    }
+		    else if (assembler.pass == 0) {
+			struct macro_offset* eo = Macro_Offset($2, $4->disp);
+			ht_add(assembler.sym_tab, (struct entry*)eo);
+		    }
+		    $$ = Instruction();
+		}
+	;
+loc:		AMD64_LOC AMD64_NUM AMD64_NUM
+		{
+		    $$ = Instruction();
+		}
+	;
+file:		AMD64_FILE AMD64_NUM AMD64_STR
+		{
+		    $$ = Instruction();
+		}
+	;
+global:		AMD64_GLOBAL AMD64_ID
+		{
+		    $$ = Instruction();
+		}
+	;
+section:	AMD64_SECTION AMD64_SEC_ID
+		{
+		    $$ = Instruction();
+		}
+	;
+quad:		AMD64_QUAD AMD64_NUM
+		{
+		    $$ = make_quad_data_seg($2);
+		}
+	;
+dbl:		AMD64_DBL AMD64_FP
+		{
+		    $$ = make_dbl_data_seg($2);
+		}
+	|	AMD64_DBL AMD64_NUM
+		{
+		    $$ = make_dbl_data_seg($2);
+		}
+	;
+data_seg:	quad
+		{
+		    $$ = $1;
+		}
+	|	dbl
+		{
+		    $$ = $1;
+		}
+	;
+opt_data_seg:	/* empty */
+		{
+		    $$ = NULL;
+		}
+	|	data_seg
+		{
+		    $$ = $1;
+		}
+	;
+%%

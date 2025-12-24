@@ -1,0 +1,17 @@
+
+
+int func1(b : int, c: int, d: int, e: int, f: int, g: int, h: int, i: int)
+{
+	int dp;
+	dp <- (b + (f + h));
+	return (dp);
+}
+
+(void) -> _start -> int
+{
+	int a;
+	int b;
+	b <- (5);
+	a <- (10);
+	return func1(b, a, b, a, a, b, a, b);
+}

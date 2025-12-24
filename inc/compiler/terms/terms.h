@@ -1,0 +1,32 @@
+#ifndef TERMS_H
+#define TERMS_H
+
+#include "and.h"
+#include "arg.h"
+#include "arg_list.h"
+#include "array_index.h"
+#include "assign.h"
+#include "call.h"
+#include "comp.h"
+#include "cond.h"
+#include "declare.h"
+#include "declare_list.h"
+#include "exp.h"
+#include "func.h"
+#include "id_list.h"
+#include "inner_exp.h"
+#include "modified_id.h"
+#include "modified_param.h"
+#include "or.h"
+#include "param.h"
+#include "param_list.h"
+#include "prototype.h"
+#include "record.h"
+#include "ret.h"
+#include "scope.h"
+#include "stm.h"
+#include "stm_list.h"
+#include "symbol.h"
+#include "type_list.h"
+
+#endif /* TERMS_H */

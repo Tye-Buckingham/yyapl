@@ -1,0 +1,18 @@
+
+
+int func1(a: int, b: int)
+{
+	int dp;
+	dp <- (a + b);
+	return (dp);
+}
+
+int _start(void)
+{
+	int a;
+	int b;
+	a <- (10);
+	b <- (20);
+	%> 11 + 30
+	return func1((a + 1), (b + 10));
+}

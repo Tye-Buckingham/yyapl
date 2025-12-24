@@ -1,0 +1,24 @@
+
+recorddef [
+     byte a,
+     int b,
+     real d,
+     int[4] e,
+     fn (int) -> int f
+] new_type;
+
+
+int _start(void)
+{
+	record new_type a;
+	record new_type b;
+	a.a <- (0x01);
+	a.b <- (10);
+	a.d <- (2.0);
+	a.e[3] <- (3);
+	a.f <- (i: int) -> int {
+	    i <- (i + 11);
+	    return (i);
+	};
+	return (a.e[(3)]);
+}

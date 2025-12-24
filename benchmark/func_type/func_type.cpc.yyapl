@@ -1,0 +1,32 @@
+
+
+%> func2(a,
+%> func2(a: int) -> int
+%> {
+%>     	 int b;
+%>     	 b <- (a + 10);
+%>       return (b);
+%> }
+
+(a: int) -> func2 -> int
+{
+    	 int b;
+    	 b <- (a + 4);
+    	 return (b);
+}
+
+int func1(a: int)
+{
+    	 int b;
+    	 b <- (a + 2);
+    	 return (b);
+}
+
+int _start(void)
+{
+	int a;
+	a <- (10);
+
+	a <- (func1(a) + func2(a));
+	return (func1(a) + func2(a));
+}

@@ -1,0 +1,20 @@
+(a: fn(int) -> int) -> func2 -> int
+{
+	 int b;
+	 b <- (10);
+         return a(b);
+}
+
+int func1(a: int)
+{
+         int b;
+         b <- (a + 2);
+         return (b);
+}
+
+int _start(void)
+{
+        fn(int) -> int a;
+        a <- (func1);
+        return (func2(a));
+}

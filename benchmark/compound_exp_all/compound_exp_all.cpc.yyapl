@@ -1,0 +1,17 @@
+
+int _start(void)
+{
+	int a;
+	int b;
+	int c;
+	int d;
+	int e;
+	b <- (5);
+	a <- (10);
+	c <- (1);
+
+	d <- ((a * b) / c);
+	e <- (a - (b + c));
+
+	return (d / e);
+}

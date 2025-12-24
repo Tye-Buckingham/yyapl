@@ -1,0 +1,8 @@
+include include;
+
+
+int _start(void)
+{
+	external <- (10);
+	return (external);
+}

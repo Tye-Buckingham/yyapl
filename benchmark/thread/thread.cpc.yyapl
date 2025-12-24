@@ -1,0 +1,19 @@
+
+int a;
+
+void func(void)
+{
+	a <- (a + 10);
+	return;
+}
+
+int _start(void)
+{
+	a <- (0);
+
+	async func();
+
+	await;
+
+	return (a);
+}

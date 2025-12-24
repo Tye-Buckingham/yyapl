@@ -1,0 +1,19 @@
+
+int _start(void)
+{
+	real a;
+	real b;
+	real c;
+	real d;
+	real e;
+	int f;
+	b <- (5.0);
+	a <- (10.0);
+	c <- (1.0);
+
+	d <- ((a * b) / c);
+	e <- (a - (b + c));
+	f <- real2int(a);
+	%> d / e broken
+	return real2int((d + e));
+}
