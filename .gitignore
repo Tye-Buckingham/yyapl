@@ -20,3 +20,5 @@ debug
 test_runner
 benchmark_runner
 */target
+unity.h
+unity.c
