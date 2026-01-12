@@ -1,10 +1,8 @@
-#ifndef AMD64_H
-#define AMD64_H
+#ifndef C_AMD64_H
+#define C_AMD64_H
 
 struct tac_func;
 
-extern struct tac_func* tfs;
+int amd64_emit(const char* fname, struct tac_func* tf);
 
-int amd64_emit(const char* fname);
-
-#endif /* AMD64_H */
+#endif /* C_AMD64_H */

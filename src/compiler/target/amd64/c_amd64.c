@@ -10,11 +10,7 @@
 #include <ctype.h>
 
 #include "tac.h"
-#include "hash_table.h"
-#include "symbol.h"
 #include "mem_manager.h"
-
-extern struct hash_table* sym_table;
 
 static FILE* obj_fp; /* output .s file */
 
@@ -531,12 +527,11 @@ static int get_mem_reg_offset(const char *input, char **out_str)
 		return 0;
 	}
 	int mult = 0;
-	char* type = NULL;
-	if ((type = strstr(plus, "byte")))
+	if (strstr(plus, "byte"))
 		mult = 1;
-	else if ((type = strstr(plus, "int")))
+	else if (strstr(plus, "int"))
 		mult = 8;
-	else if ((type = strstr(plus, "real")))
+	else if (strstr(plus, "real"))
 		mult = 16;
 	else
 		return 0;
@@ -547,7 +542,7 @@ static int get_mem_reg_offset(const char *input, char **out_str)
 	return mult;
 }
 
-static int is_on_stack(char* name, struct tac_func* tf)
+static int is_on_stack(const char* name, struct tac_func* tf)
 {
 	struct tac* t = tf->stack->declares;
 	while (t) {
@@ -571,7 +566,6 @@ static int is_on_stack(char* name, struct tac_func* tf)
  */
 static char* convert_reg(char* reg, struct tac_func* tf)
 {
-	struct mem_map* mp = tf->mp;
 	enum reg_kind rk;
 	char* sub = NULL;
 	char* temp = NULL;
@@ -588,7 +582,6 @@ static char* convert_reg(char* reg, struct tac_func* tf)
 	}
 	int offset = get_mem_offset(reg, &stripped_reg);
 	char* cmp = stripped_reg;
-	char* mapped_name = mm_get_mapped_sym(mp, stripped_reg);
 
 	if (strncmp(reg, "int_", strlen("int_")) == 0) {
 		cmp += strlen("int_");
@@ -702,7 +695,7 @@ static char* convert_reg(char* reg, struct tac_func* tf)
  *
  * @param tp TAC code to be given target operands.
  */
-static void convert_regs(struct tac** tp, struct tac_func* lowest)
+static void convert_regs(struct tac** tp, struct tac_func* lowest, struct tac_func* global)
 {
 	if (!(*tp)) {
 		return;
@@ -734,7 +727,7 @@ static void convert_regs(struct tac** tp, struct tac_func* lowest)
 	else if (strcmp(t->op, "call") == 0) {
 	}
 	else {
-		struct tac_func* tf = tfs;
+		struct tac_func* tf = global;
 		char* temp = strdup(t->l);
 		t->l = convert_reg(t->l, lowest);
 		// try local first
@@ -754,7 +747,7 @@ static void convert_regs(struct tac** tp, struct tac_func* lowest)
 		free(temp);
 	}
 
-	convert_regs(&(*tp)->next, lowest);
+	convert_regs(&(*tp)->next, lowest, global);
 
 	return;
 
@@ -813,7 +806,7 @@ static void peephole(struct tac* t)
  *
  * @param tf Current TAC function to be patched.
  */
-static void backpatch(struct tac_func* tf)
+static void backpatch(struct tac_func* tf, struct tac_func* global)
 {
 	struct tac* curr = NULL;
 	struct tac* prev = NULL;
@@ -826,7 +819,7 @@ static void backpatch(struct tac_func* tf)
 
 	curr = tf->stms;
 
-	convert_regs(&curr, tf);
+	convert_regs(&curr, tf, global);
 
 	// add space in reverse order with
 	curr = tf->stms;
@@ -914,11 +907,11 @@ static void backpatch(struct tac_func* tf)
 		peephole(tf->stms);
 	}
 
-	backpatch(tf->next);
+	backpatch(tf->next, global);
 
 }
 
-static void add_division(struct tac* t, FILE* obj_fp, char* suffix)
+static void add_division(const struct tac* t, FILE* obj_fp, const char* suffix)
 {
 	if (strcmp(suffix, "sd") == 0) {
 		char* scr = get_matching_scratch(t->l);
@@ -965,6 +958,16 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 		fprintf(obj_fp, "\t%s%s %s, %s\n", "cmp",
 			suffix, t->r, t->l);
 	}
+	else if (strcmp(t->op, "!=") == 0) {
+		fprintf(obj_fp, "\t%s%s %s, %s\n", "cmp",
+			suffix, t->r, t->l);
+	}
+	else if (strcmp(t->op, "je") == 0) {
+		fprintf(obj_fp, "\tje %s\n", t->l);
+	}
+	else if (strcmp(t->op, "jne") == 0) {
+		fprintf(obj_fp, "\tjne %s\n", t->l);
+	}
 	else if (strcmp(t->op, "=") == 0) {
 		fprintf(obj_fp, "\t%s%s %s, %s\n", "mov",
 			suffix, t->r, t->l);
@@ -972,34 +975,6 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 	else if (strstr(t->op, "=&")) {
 		fprintf(obj_fp, "\t%s %s, %s\n", "leaq", t->r, "%r9");
 		fprintf(obj_fp, "\t%s %s, %s\n", "movq", "%r9", t->l);
-	}
-	else if (strcmp(t->op, "add_stack") == 0) {
-		int mod = 0;
-		if (strcmp(t->r, "byte") == 0) {
-			mod = 1;
-		}
-		else if (strcmp(t->r, "int") == 0) {
-			mod = 8;
-		}
-		else if (strcmp(t->r, "real") == 0) {
-			mod = 16;
-		}
-		int total = mod * atoi(t->l);
-		fprintf(obj_fp, "\t%s $%d, %s\n", "addq", total, "%rsp");
-	}
-	else if (strcmp(t->op, "sub_stack") == 0) {
-		int mod = 0;
-		if (strcmp(t->r, "byte") == 0) {
-			mod = 1;
-		}
-		else if (strcmp(t->r, "int") == 0) {
-			mod = 8;
-		}
-		else if (strcmp(t->r, "real") == 0) {
-			mod = 16;
-		}
-		int total = mod * atoi(t->l);
-		fprintf(obj_fp, "\t%s $%d, %s\n", "subq", total, "%rsp");
 	}
 	else if (strcmp(t->op, "r2i") == 0) {
 		fprintf(obj_fp, "\t%s %s, %s\n", "cvttsd2si",
@@ -1015,10 +990,6 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 	else if (strcmp(t->op, "push") == 0) {
 		fprintf(obj_fp, "\t%s%s %s\n", "push",
 			suffix, t->r);
-	}
-	else if (strcmp(t->op, "!=") == 0) {
-		fprintf(obj_fp, "\t%s%s %s, %s\n", "cmp",
-			suffix, t->r, t->l);
 	}
 	else if (strcmp(t->op, "L") == 0) {
 		fprintf(obj_fp, "\n%s\n", t->l);
@@ -1064,11 +1035,34 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 	else if (strcmp(t->op, "dbg") == 0) {
 		fprintf(obj_fp, "\t.loc 1 %s\n", t->r);
 	}
-	else if (strcmp(t->op, "je") == 0) {
-		fprintf(obj_fp, "\tje %s\n", t->l);
+	else if (strcmp(t->op, "add_stack") == 0) {
+		int mod = 0;
+		if (strcmp(t->r, "byte") == 0) {
+			mod = 1;
+			mod = 1;
+		}
+		else if (strcmp(t->r, "int") == 0) {
+			mod = 8;
+		}
+		else if (strcmp(t->r, "real") == 0) {
+			mod = 16;
+		}
+		int total = mod * atoi(t->l);
+		fprintf(obj_fp, "\t%s $%d, %s\n", "addq", total, "%rsp");
 	}
-	else if (strcmp(t->op, "jne") == 0) {
-		fprintf(obj_fp, "\tjne %s\n", t->l);
+	else if (strcmp(t->op, "sub_stack") == 0) {
+		int mod = 0;
+		if (strcmp(t->r, "byte") == 0) {
+			mod = 1;
+		}
+		else if (strcmp(t->r, "int") == 0) {
+			mod = 8;
+		}
+		else if (strcmp(t->r, "real") == 0) {
+			mod = 16;
+		}
+		int total = mod * atoi(t->l);
+		fprintf(obj_fp, "\t%s $%d, %s\n", "subq", total, "%rsp");
 	}
 	else {
 		// printf("UNKNOWN TAC %s %s %s\n", t->l, t->op, t->r);
@@ -1104,7 +1098,7 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += 8;
+				arg_spill_size += size;
 				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
@@ -1113,7 +1107,7 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += 8;
+				arg_spill_size += size;
 				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
@@ -1122,8 +1116,8 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += 16;
-				fprintf(obj_fp, ".equ %s, +%d\n", t->l, arg_spill_size);
+				arg_spill_size += size;
+				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
 		else {
@@ -1228,14 +1222,14 @@ static void emit_func(struct tac_func* f)
  *
  * @param fname Filename for target code to be outputted to.
  */
-int amd64_emit(const char* fname)
+int amd64_emit(const char* fname, struct tac_func* tf)
 {
 	obj_fp = fopen(fname, "w");
 	printf("compiling to %s\n", fname);
 	fprintf(obj_fp, "\t.file 1 \"%s\"\n", fileName);
 
-	backpatch(tfs);
-	emit_func(tfs);
+	backpatch(tf, tf);
+	emit_func(tf);
 
 	fclose(obj_fp);
 	return 0;

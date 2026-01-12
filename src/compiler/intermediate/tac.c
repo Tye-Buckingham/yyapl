@@ -35,7 +35,7 @@ int cur_fp_reg = 0;
 extern char** fname_stack;
 extern int fname_stack_size;
 
-struct tac_func* tfs;
+static struct tac_func* tfs;
 
 static void add_stack(struct tac_stack* ts);
 static struct tac_func* get_func(void);
@@ -282,6 +282,11 @@ static struct tac_func* get_func(void)
 		head = head->next;
 	}
 	return head;
+}
+
+struct tac_func* tac_get_top_func(void)
+{
+	return tfs;
 }
 
 void spill_free(struct spill* s)

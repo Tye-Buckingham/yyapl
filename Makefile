@@ -6,7 +6,9 @@ H_DIRS  := $(shell find inc -type f -name '*.h' -exec dirname {} \; | sort -u)
 CFLAGS  := -D_POSIX_C_SOURCE -O0 -std=c23 -g -Wall -Wextra \
 		$(foreach d,$(H_DIRS),-I$d) \
 		-Isrc/build
+ZIG_H   := $(foreach d,$(H_DIRS),-I$d)
 LDFLAGS :=
+RUST_LDFLAGS := -lpthread -ldl -lm
 LFLAGS  :=
 YFLAGS  := -d -v -Wcounterexamples
 
@@ -67,6 +69,30 @@ COMPILER_OBJS  := $(patsubst $(SRC_DIR)/%.c,$(SRC_BUILD)/%.o,$(COMPILER_SRCS))
 ASSEMBLER_OBJS := $(patsubst $(SRC_DIR)/%.c,$(SRC_BUILD)/%.o,$(ASSEMBLER_SRCS))
 LINKER_OBJS    := $(patsubst $(SRC_DIR)/%.c,$(SRC_BUILD)/%.o,$(LINKER_SRCS))
 LOADER_OBJS    := $(patsubst $(SRC_DIR)/%.c,$(SRC_BUILD)/%.o,$(LOADER_SRCS))
+
+# Rust
+RUST_OBJDUMP_DIR := objdump
+RUST_TARGET_DIR  := $(RUST_OBJDUMP_DIR)/target/release
+RUST_OBJDUMP_LIB := $(RUST_TARGET_DIR)/libobjdump.a
+RUST_INCLUDE_DIR := $(RUST_OBJDUMP_DIR)/include
+CFLAGS += -I$(RUST_INCLUDE_DIR)
+
+## Arm lib
+RUST_TARGET_DIR  := $(SRC_BUILD)
+RUST_ARM_LIB     := $(RUST_TARGET_DIR)/c_arm.a
+
+# c3
+C3_RISCV_DIR   := $(SRC_BUILD)
+C3_RISCV_LIB   := $(C3_RISCV_DIR)/c_riscv.a
+C3_INCLUDE_DIR := $(C3_RISCV_DIR)/headers/linux-x64
+CFLAGS += -I$(C3_INCLUDE_DIR)
+
+# zig
+ZIG_MIPS_DIR    := $(SRC_BUILD)
+ZIG_MIPS_LIB    := $(C3_RISCV_DIR)/c_mips.a
+ZIG_MIPS_HEADER := $(C3_RISCV_DIR)/c_mips.h
+ZIG_INCLUDE_DIR := $(C3_RISCV_DIR)
+CFLAGS += -I$(ZIG_INCLUDE_DIR)
 
 # Terms header
 TERMS_DIR    := inc/compiler/terms
@@ -138,10 +164,25 @@ $(LINKER_BIN): $(LINKER_OBJS)
 $(LOADER_BIN): $(LOADER_OBJS)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+$(RUST_OBJDUMP_LIB):
+	cd $(RUST_OBJDUMP_DIR) && cargo build --release
+
+$(RUST_ARM_LIB):
+	rustc --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
+
+$(C3_RISCV_LIB):
+	c3c static-lib ./src/compiler/target/riscv/c_riscv.c3 --output-dir $(C3_RISCV_DIR)
+
+$(ZIG_MIPS_LIB):
+	zig build-obj ./src/compiler/target/mips/c_mips.zig \
+		$(ZIG_H) -femit-h=$(ZIG_MIPS_HEADER) -femit-bin=$(ZIG_MIPS_LIB) \
+		-lc -static -target native-native -fno-strip -O Debug
+
 # Link main program
 $(TARGET): $(OBJS) $(GEN_OBJS) $(MAIN_OBJ) $(UTILS_OBJS) \
-           $(COMPILER_OBJS) $(ASSEMBLER_OBJS) $(LINKER_OBJS) $(LOADER_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+           $(COMPILER_OBJS) $(ASSEMBLER_OBJS) $(LINKER_OBJS) $(LOADER_OBJS) \
+           $(RUST_OBJDUMP_LIB) $(C3_RISCV_LIB) $(RUST_ARM_LIB) $(ZIG_MIPS_LIB)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(RUST_LDFLAGS)
 
 $(BENCH_TARGET): $(TARGET)
 	@echo Running benchmarks...
@@ -207,6 +248,7 @@ clean:
 	       $(SRC_BUILD)/lex.amd64.c $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h \
 	       $(TARGET) $(TEST_TARGET) \
 	       $(OBJS) $(TEST_OBJS)
+	cd $(RUST_OBJDUMP_DIR) && cargo clean
 clean_gen:
 	rm -f $(SRC_BUILD)/comp.tab.c $(SRC_BUILD)/comp.tab.h $(SRC_BUILD)/comp.tab.o $(SRC_BUILD)/comp.output
 	rm -f $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h $(SRC_BUILD)/amd64.tab.o $(SRC_BUILD)/amd64.output

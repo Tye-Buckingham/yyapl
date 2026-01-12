@@ -17,8 +17,8 @@ static struct instruction instruction_table[] = {
 	{ "movq",    {0x48}, 1, 0x8B, 2, {OP_TYPE_REG, OP_TYPE_REG | OP_TYPE_MEM},    1, NULL, {{0}, 0}, NULL },
 	{ "movq",    {0x48}, 1, 0xC7, 2, {OP_TYPE_REG | OP_TYPE_MEM, OP_TYPE_IMM_32}, 1, NULL, {{0}, 0}, NULL },
 
-	{ "movsd",    {0xF2, 0x0F}, 2, 0x10, 2, {OP_TYPE_REG, OP_TYPE_REG | OP_TYPE_MEM},    1, NULL, {{0}, 0}, NULL },
-	{ "movsd",    {0xF2, 0x0F}, 2, 0x11, 2, {OP_TYPE_REG | OP_TYPE_MEM, OP_TYPE_REG},    1, NULL, {{0}, 0}, NULL },
+	{ "movsd",   {0xF2, 0x0F}, 2, 0x10, 2, {OP_TYPE_REG, OP_TYPE_REG | OP_TYPE_MEM},    1, NULL, {{0}, 0}, NULL },
+	{ "movsd",   {0xF2, 0x0F}, 2, 0x11, 2, {OP_TYPE_REG | OP_TYPE_MEM, OP_TYPE_REG},    1, NULL, {{0}, 0}, NULL },
 
 	{ "enter",   {0},    0, 0xC8, 2, {OP_TYPE_IMM_8, OP_TYPE_IMM_16},             0, NULL, {{0}, 0}, NULL },
 	{ "syscall", {0x0F}, 1, 0x05, 0, {},                                          0, NULL, {{0}, 0}, NULL },

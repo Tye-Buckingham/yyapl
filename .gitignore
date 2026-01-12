@@ -9,12 +9,14 @@
 *.unopt
 *.val
 *.gcno
+*.lock
 y.ouptut
 lex.yy.c
 build/
 bin/
 out/*
-cpc
+yyapl
 debug
 test_runner
 benchmark_runner
+*/target

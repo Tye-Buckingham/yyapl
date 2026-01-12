@@ -63,5 +63,6 @@ void stack_prepend_spill(struct tac_func* tf, struct spill* s);
 void spill_free(struct spill* s);
 void tac_emit(void);
 void tac_free(struct tac* t);
+struct tac_func* tac_get_top_func(void);
 
 #endif /* TAC_H */

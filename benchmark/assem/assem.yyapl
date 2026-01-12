@@ -1,0 +1,14 @@
+
+int a;
+byte b;
+real c;
+
+int _start(void)
+{
+	int d;
+	a <- (1);
+	b <- (0x10);
+	c <- (1.1);
+	d <- (3);
+	return (d);
+}

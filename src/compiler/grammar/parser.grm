@@ -227,11 +227,13 @@ stm:		assign SEMICOLON
 			struct declare* ctdis_d = Declare(0, "int", 16);
 			struct symbol* ctids_s = Symbol("_async_ctids", current_scope, SYMBOL_VAR, ctdis_d);
 			stack_add_symbol(ctids_s);
+			sym_free(ctids_s);
 
 			struct declare* ctids_cnt_d = Declare(0, "int", 1);
 			struct symbol* ctids_cnt_s = Symbol("_async_ctids_cnt", current_scope, SYMBOL_VAR, ctids_cnt_d);
 			stack_add_symbol(ctids_cnt_s);
 			stack_init_symbol(ctids_cnt_s, 0);
+			sym_free(ctids_cnt_s);
 		    }
 
 		    async_add_tac($1);
@@ -540,6 +542,7 @@ inner_exp:
 	| 	STRING
 		{
 		    $$ = make_string_exp($1);
+		    free($1);
 		}
 	| 	LPAREN inner_exp RPAREN
 		{
@@ -841,6 +844,7 @@ param:
 				 "Error: only void can be anonymous");
 			YYERROR;
 		    }
+		    free($1);
 		    $$ = NULL;
 		}
 		;
@@ -923,6 +927,7 @@ id_access:	ID
 			free($1);
 			YYERROR;
 		    }
+		    free($1);
 		    $$ = s;
 		}
 	|	id_access DOT ID
@@ -946,6 +951,7 @@ id_access:	ID
 			free($3);
 		 	YYERROR;
 		    }
+		    free($3);
 		    $$ = sym;
 		}
 	;

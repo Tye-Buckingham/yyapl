@@ -12,6 +12,7 @@
 #include "compiler.h"
 #include "assembler.h"
 #include "linker.h"
+#include "objdump.h"
 
 struct hash_table* sym_table;
 struct hash_table* rec_table;
@@ -28,6 +29,7 @@ int OPTMISE = 0;
 int COMPILE = 0;
 int ASSEMBLE = 0;
 int LINK = 0;
+int OBJDUMP = 0;
 int ALL = 1;
 
 char* fname;
@@ -72,10 +74,25 @@ static void parse_args(int argc, char **argv)
 		}
 		else if (strcmp(argv[i], "--target") == 0) {
 			if (i + 1 < argc) {
-				if (strcmp(argv[++i], "amd64") == 0) {
+				i++;
+				if (strcmp(argv[i], "amd64") == 0) {
 					TARGET = AMD64;
 				}
-			} else {
+				else if (strcmp(argv[i], "riscv") == 0) {
+					TARGET = RISCV;
+				}
+				else if (strcmp(argv[i], "arm") == 0) {
+					TARGET = ARM;
+				}
+				else if (strcmp(argv[i], "mips") == 0) {
+					TARGET = MIPS;
+				}
+				else {
+					fprintf(stderr, "unknown --target %s", argv[i]);
+					exit(1);
+				}
+			}
+			else {
 				fprintf(stderr, "--target <name>");
 				exit(1);
 			}
@@ -119,6 +136,10 @@ static void parse_args(int argc, char **argv)
 			LINK = 1;
 			ALL = 0;
 		}
+		else if (strcmp(argv[i], "--objdump") == 0) {
+			OBJDUMP = 1;
+			ALL = 0;
+		}
 	}
 	if (in == 0) {
 		fprintf(stderr, "NO IN FILE GIVEN\n");
@@ -144,12 +165,18 @@ int main(int argc, char **argv)
 	char objfile[256] = { 0 };
 	char linkfile[256] = { 0 };
 	char* dot = NULL;
+	struct tac_func* tf = NULL;
 
 	parse_args(argc, argv);
 
 	strncpy(asmfile, fname, sizeof(asmfile));
 	strncpy(objfile, fname, sizeof(objfile));
 	strncpy(linkfile, fname, sizeof(linkfile));
+
+	if (OBJDUMP) {
+		objdump(fname);
+		return 0;
+	}
 
 	if (ALL || COMPILE) {
 		sym_table = HashTable(1024);
@@ -168,7 +195,8 @@ int main(int argc, char **argv)
 		}
 
 		make_build_path(fname, asmfile, sizeof(asmfile));
-		compile(asmfile);
+		tf = tac_get_top_func();
+		compile(TARGET, asmfile, tf);
 
 		strncpy(objfile, asmfile, sizeof(objfile));
 		dot = strrchr(objfile, '.');
