@@ -22,3 +22,4 @@ benchmark_runner
 */target
 unity.h
 unity.c
+unity_internals.h
