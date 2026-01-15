@@ -300,7 +300,7 @@ void spill_free(struct spill* s)
 	return;
 }
 
-void stack_append_spill(struct tac_func* tf, struct spill* s)
+void stack_append_spill(struct tac_func* tf, struct spill* s, const char* sp)
 {
 
 	if (is_interface)
@@ -313,7 +313,7 @@ void stack_append_spill(struct tac_func* tf, struct spill* s)
 	// add to stack if not already there
 
 	tf->mp = mm_add_mem_map(tf->mp, s->spill, tac->l);
-	tac_printf(&s->spill, "%s(%%rbp)", tac->l);
+	tac_printf(&s->spill, "%s%s", tac->l, sp);
 
 	tac->op = strdup("1");
 	tac->r = strdup("int");
@@ -336,7 +336,7 @@ void stack_append_spill(struct tac_func* tf, struct spill* s)
 	return;
 }
 
-void stack_prepend_spill(struct tac_func* tf, struct spill* s)
+void stack_prepend_spill(struct tac_func* tf, struct spill* s, const char* sp)
 {
 
 	if (is_interface)
@@ -349,7 +349,7 @@ void stack_prepend_spill(struct tac_func* tf, struct spill* s)
 	// add to stack if not already there
 
 	tf->mp = mm_add_mem_map(tf->mp, s->spill, tac->l);
-	tac_printf(&s->spill, "%s(%%rbp)", tac->l);
+	tac_printf(&s->spill, "%s%s", tac->l, sp);
 
 	tac->op = strdup("-1");
 	tac->r = strdup("int");

@@ -1,4 +1,4 @@
-module c_riscv;
+module c_mips;
 
 import std::io;
 
@@ -38,7 +38,7 @@ extern fn char* mm_get_mapped_sym(MemMap* mp, char* mem);
 
 File? obj_file;
 
-fn int riscv_emit(ZString fname, TacFunc* tf) @export ("riscv_emit")
+fn int mips_emit(ZString fname, TacFunc* tf) @export ("mips_emit")
 {
 
   obj_file = file::open(fname.str_view(), "w");

@@ -42,6 +42,8 @@ ifneq ($(EF),none)
 	LDFLAGS += -lefence
 endif
 
+BACKEND ?= amd64
+
 COMPILER_BIN  := compiler
 ASSEMBLER_BIN := assembler
 LINKER_BIN    := linker
@@ -82,16 +84,16 @@ RUST_TARGET_DIR  := $(SRC_BUILD)
 RUST_ARM_LIB     := $(RUST_TARGET_DIR)/c_arm.a
 
 # c3
-C3_RISCV_DIR   := $(SRC_BUILD)
-C3_RISCV_LIB   := $(C3_RISCV_DIR)/c_riscv.a
-C3_INCLUDE_DIR := $(C3_RISCV_DIR)/headers/linux-x64
+C3_MIPS_DIR    := $(SRC_BUILD)
+C3_MIPS_LIB    := $(C3_MIPS_DIR)/c_mips.a
+C3_INCLUDE_DIR := $(C3_MIPS_DIR)/headers/linux-x64
 CFLAGS += -I$(C3_INCLUDE_DIR)
 
 # zig
-ZIG_MIPS_DIR    := $(SRC_BUILD)
-ZIG_MIPS_LIB    := $(C3_RISCV_DIR)/c_mips.a
-ZIG_MIPS_HEADER := $(C3_RISCV_DIR)/c_mips.h
-ZIG_INCLUDE_DIR := $(C3_RISCV_DIR)
+ZIG_RISCV_DIR    := $(SRC_BUILD)
+ZIG_RISCV_LIB    := $(ZIG_RISCV_DIR)/c_riscv.a
+ZIG_RISCV_HEADER := $(ZIG_RISCV_DIR)/c_riscv.h
+ZIG_INCLUDE_DIR := $(ZIG_RISCV_DIR)
 CFLAGS += -I$(ZIG_INCLUDE_DIR)
 
 # Terms header
@@ -170,23 +172,23 @@ $(RUST_OBJDUMP_LIB):
 $(RUST_ARM_LIB):
 	rustc --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
 
-$(C3_RISCV_LIB):
-	c3c static-lib ./src/compiler/target/riscv/c_riscv.c3 --output-dir $(C3_RISCV_DIR)
+$(C3_MIPS_LIB):
+	c3c static-lib ./src/compiler/target/mips/c_mips.c3 --output-dir $(C3_MIPS_DIR)
 
-$(ZIG_MIPS_LIB):
-	zig build-obj ./src/compiler/target/mips/c_mips.zig \
-		$(ZIG_H) -femit-h=$(ZIG_MIPS_HEADER) -femit-bin=$(ZIG_MIPS_LIB) \
+$(ZIG_RISCV_LIB):
+	zig build-obj ./src/compiler/target/riscv/c_riscv.zig \
+		$(ZIG_H) -femit-h=$(ZIG_RISCV_HEADER) -femit-bin=$(ZIG_RISCV_LIB) \
 		-lc -static -target native-native -fno-strip -O Debug
 
 # Link main program
 $(TARGET): $(OBJS) $(GEN_OBJS) $(MAIN_OBJ) $(UTILS_OBJS) \
            $(COMPILER_OBJS) $(ASSEMBLER_OBJS) $(LINKER_OBJS) $(LOADER_OBJS) \
-           $(RUST_OBJDUMP_LIB) $(C3_RISCV_LIB) $(RUST_ARM_LIB) $(ZIG_MIPS_LIB)
+           $(RUST_OBJDUMP_LIB) $(C3_MIPS_LIB) $(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(RUST_LDFLAGS)
 
 $(BENCH_TARGET): $(TARGET)
 	@echo Running benchmarks...
-	@./benchmark/run.sh $(SANITIZER) $(PROFILER)
+	@./benchmark/run.sh $(SANITIZER) $(PROFILER) $(BACKEND)
 
 # === Header File Generation ===
 $(TERMS_HEADER): $(TERMS_FILE)
@@ -246,7 +248,7 @@ clean:
 	rm -rf $(BUILD_DIR) $(SRC_BUILD) \
 	       $(SRC_BUILD)/lex.comp.c $(SRC_BUILD)/comp.tab.c $(SRC_BUILD)/comp.tab.h \
 	       $(SRC_BUILD)/lex.amd64.c $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h \
-	       $(TARGET) $(TEST_TARGET) \
+	       $(TARGET) $(TEST_TARGET) $(ZIG_RISCV_LIB) $(ZIG_RISCV_HEADER) \
 	       $(OBJS) $(TEST_OBJS)
 	cd $(RUST_OBJDUMP_DIR) && cargo clean
 clean_gen:

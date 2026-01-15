@@ -4,8 +4,9 @@ source ./benchmark/tests.sh
 
 retcode=0
 
-echo "$1"
-echo "$2"
+echo "$1"  # sanitiser
+echo "$2"  # profiler
+echo "$3"  # target
 
 if [[ "$1" != "none" ]] && [[ "$2" != "none" ]]; then
     return 1
@@ -33,7 +34,7 @@ for dir in "${!benchmarks[@]}"; do
         opts=()
     fi
 
-    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}" --compile --target "amd64" > "./out/$base.val"
+    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}" --compile --target "$3" > "./out/$base.val"
 
     if [[ $? -ne 0 ]]; then
 	mem+=("$base")
@@ -45,7 +46,11 @@ for dir in "${!benchmarks[@]}"; do
         gprof "${cmd[@]}" gmon.out > "./out/${base}_gprof-report.txt"
     fi
 
-    as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
+    if [[ "$3" == "amd64" ]]; then
+	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
+    elif [[ "$3" == "riscv" ]]; then
+	riscv64-unknown-elf-as "./out/$base.s" -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
+    fi
     retcode=$?
     expected=${benchmarks[$base]}
     mv "./out/$base.s" "./out/$base.s.unopt"
@@ -78,7 +83,7 @@ for dir in "${!benchmarks[@]}"; do
         opts=()
     fi
     echo "./benchmark/${dir}/"
-    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}/" --compile --target "amd64" > "./out/$base.val"
+    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}/" --compile --target "$3" > "./out/$base.val"
 
     if [[ $? -ne 0 ]]; then
 	opt_mem+=("$base")
@@ -90,7 +95,11 @@ for dir in "${!benchmarks[@]}"; do
         gprof "${cmd[@]}" gmon.out > "./out/${base}_gprof-report.txt"
     fi
 
-    as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
+    if [[ "$3" == "amd64" ]]; then
+	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
+    elif [[ "$3" == "riscv" ]]; then
+	riscv64-unknown-elf-as "./out/$base.s" -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
+    fi
     retcode=$?
     expected=${benchmarks[$base]}
     mv "./out/$base.s" "./out/$base.s.opt"
