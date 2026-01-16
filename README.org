@@ -8,3 +8,4 @@
 
 ** Known Issues
    + [ ] RISC-V backend does not convert array index TAC (b, i, s) fully
+     - a[(0)]:array.yyapl:17 as it uses the exp register result instead of a literal

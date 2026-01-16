@@ -13,5 +13,6 @@ byte _start(void)
 	a[0] <- (0x11);
 	a[1] <- (0x01);
 	d <- array_add(a);
+	%> a[(0)] fails.
 	return (a[(0)] + d);
 }
