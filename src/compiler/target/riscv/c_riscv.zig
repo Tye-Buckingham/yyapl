@@ -384,17 +384,17 @@ const Emitter = struct {
         defer c_alloc.free(m_offset.out_str);
 
         var rk: RegKind = RegKind.NOT_REG;
-        if (std.mem.indexOf(u8, reg, "int_")) |idx| {
-            cmp = reg[idx..];
+        if (std.mem.indexOf(u8, cmp, "int_")) |idx| {
+            cmp = cmp[idx..];
             rk = RegKind.REG_INT;
-        } else if (std.mem.indexOf(u8, reg, "byte_")) |idx| {
-            cmp = reg[idx..];
+        } else if (std.mem.indexOf(u8, cmp, "byte_")) |idx| {
+            cmp = cmp[idx..];
             rk = RegKind.REG_BYTE;
-        } else if (std.mem.indexOf(u8, reg, "real_")) |idx| {
-            cmp = reg[idx..];
+        } else if (std.mem.indexOf(u8, cmp, "real_")) |idx| {
+            cmp = cmp[idx..];
             rk = RegKind.REG_REAL;
-        } else if (std.mem.indexOf(u8, reg, "fn_")) |idx| {
-            cmp = reg[idx..];
+        } else if (std.mem.indexOf(u8, cmp, "fn_")) |idx| {
+            cmp = cmp[idx..];
             rk = RegKind.REG_INT;
         }
 
