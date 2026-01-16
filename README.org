@@ -6,4 +6,5 @@
 
 ** Linker
 
-**
+** Known Issues
+   + [ ] RISC-V backend does not convert array index TAC (b, i, s) fully

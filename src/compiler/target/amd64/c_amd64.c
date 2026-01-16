@@ -488,18 +488,21 @@ static int get_mem_offset(const char *input, char **out_str)
 {
 	if (!input || !out_str) return 0;
 
+	// move to +..
 	const char *plus = strchr(input, '+');
 	if (!plus) {
 		*out_str = strdup(input);
 		return 0;
 	}
 
+	// set output str to ..+
 	size_t len = plus - input;
 	*out_str = (char *)malloc(len + 1);
 	if (!*out_str) return 0;
 	strncpy(*out_str, input, len);
 	(*out_str)[len] = '\0';
 
+	// get type after the +
 	int mult = 0;
 	if (strstr(plus, "byte"))
 		mult = 1;
@@ -508,6 +511,7 @@ static int get_mem_offset(const char *input, char **out_str)
 	else
 		mult = 16;
 
+	// consume type after +
 	const char *p = plus + 1;
 	if (!(*p)) return -1;
 
@@ -515,7 +519,9 @@ static int get_mem_offset(const char *input, char **out_str)
 
 	while (*p && !isdigit((unsigned char)*p)) p++;
 
+	// return number after type
 	int val = atoi(p) * mult;
+
 	return val;
 }
 
@@ -566,6 +572,7 @@ static int is_on_stack(const char* name, struct tac_func* tf)
  */
 static char* convert_reg(char* reg, struct tac_func* tf)
 {
+
 	enum reg_kind rk;
 	char* sub = NULL;
 	char* temp = NULL;
@@ -891,7 +898,8 @@ static void backpatch(struct tac_func* tf, struct tac_func* global)
 
 		if (is_mem_to_mem(curr) && is_mem_to_mem_restricted(curr)) {
 			mv = get_scratch_move(curr);
-			prev->next = mv;
+			if (prev) // TODO
+				prev->next = mv;
 			mv->next = curr;
 		}
 
@@ -949,6 +957,8 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 
 	char* suffix = get_instruction_suffix(t->l, t->r, ts);
 	char* prefix = get_instruction_prefix(t, ts);
+
+	// fprintf(obj_fp, "# %s %s, %s\n", t->op, t->l, t->r);
 
 	if (strcmp(t->op, "==") == 0) {
 		fprintf(obj_fp, "\t%s%s %s, %s\n", "cmp",

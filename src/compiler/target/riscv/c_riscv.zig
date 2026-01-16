@@ -17,7 +17,7 @@ const fp_ret_regs = [_][]const u8{ "f10", "f11" };
 
 const regs = temp_regs ++ saved_regs ++ arg_regs ++ ret_regs;
 const fp_regs = fp_temp_regs ++ fp_saved_regs ++ fp_arg_regs ++ fp_ret_regs;
-const all_regs = regs ++ fp_regs ++ .{"x5"};
+const all_regs = regs ++ fp_regs ++ .{ "x5", "f5" };
 
 const RegKind = enum { REG_BYTE, REG_INT, REG_REAL, REG_FN, NOT_REG };
 
@@ -30,28 +30,32 @@ const Emitter = struct {
     buf: []u8,
     loop_n: usize,
 
-    fn atoi(str: []const u8) ![]const u8 {
-        var digit_start: ?usize = null;
-        var digit_end: ?usize = null;
-        for (str, 0..) |b, i| {
-            if (digit_start == null and std.ascii.isDigit(b)) {
-                digit_start = i;
-                digit_end = i;
-            }
-            if (digit_start != null and !std.ascii.isDigit(b)) {
-                digit_end = i;
-                break;
-            }
+    fn atoi(str: []const u8) isize {
+        var i: usize = 0;
+
+        while (i < str.len and std.ascii.isWhitespace(str[i])) : (i += 1) {}
+
+        var sign: isize = 1;
+        if (i < str.len and str[i] == '+') {
+            i += 1;
+        } else if (i < str.len and str[i] == '-') {
+            sign = -1;
+            i += 1;
         }
-        if (digit_start) |ds| {
-            if (digit_end) |de| {
-                if (ds == de) {
-                    return str[ds .. ds + 1];
-                }
-                return str[ds..de];
-            }
+
+        var val: isize = 0;
+        var found_digit = false;
+
+        while (i < str.len and std.ascii.isDigit(str[i])) : (i += 1) {
+            found_digit = true;
+            val = val * 10 + (str[i] - '0');
         }
-        return error.InvalidCharacter;
+
+        if (!found_digit) {
+            std.debug.print("Couldn't atoi {s}\n", .{str});
+            return 0;
+        }
+        return sign * val;
     }
 
     fn get_file(fname: []const u8) ?struct { fp: std.Io.File, io: std.Io, t: *std.Io.Threaded } {
@@ -109,11 +113,7 @@ const Emitter = struct {
     }
 
     fn get_temp_register(allocator: std.mem.Allocator, n: []const u8, rk: RegKind) ![]const u8 {
-        const slice = try Emitter.atoi(n);
-        const num = std.fmt.parseInt(usize, slice, 10) catch {
-            std.debug.print("get temp: Failed to parse {s}\n", .{n});
-            return error.InvalidCharacter;
-        };
+        const num: usize = @intCast(Emitter.atoi(n));
         switch (rk) {
             RegKind.REG_BYTE, RegKind.REG_INT, RegKind.REG_FN => {
                 if (num < temp_regs.len) {
@@ -133,11 +133,7 @@ const Emitter = struct {
     }
 
     fn get_arg_register(allocator: std.mem.Allocator, n: []const u8, rk: RegKind) ![]const u8 {
-        const slice = try Emitter.atoi(n);
-        const num = std.fmt.parseInt(usize, slice, 10) catch {
-            std.debug.print("get arg: Failed to parse {s}\n", .{n});
-            return error.InvalidCharacter;
-        };
+        const num: usize = @intCast(Emitter.atoi(n));
         switch (rk) {
             RegKind.REG_BYTE, RegKind.REG_INT, RegKind.REG_FN => {
                 if (num < temp_regs.len) {
@@ -191,8 +187,7 @@ const Emitter = struct {
     }
 
     fn get_exit_register(allocator: std.mem.Allocator, rk: RegKind) ![]const u8 {
-        _ = rk;
-        return allocator.dupe(u8, "exit_reg");
+        return Emitter.get_ret_register(allocator, rk);
     }
 
     fn is_reg(operand: []const u8) bool {
@@ -238,7 +233,7 @@ const Emitter = struct {
     }
 
     fn needs_scratch(t: *c.struct_tac) bool {
-        const not_required = [_][]const u8{ "=&", "call", "calli", "je", "jne", "[jne]", "[je]", "L" };
+        const not_required = [_][]const u8{ "=&", "call", "calli", "je", "jne", "[jne]", "[je]", "L", "dbg" };
         for (not_required) |nr| {
             if (c_str_cmp(t.op, nr)) {
                 return false;
@@ -273,29 +268,59 @@ const Emitter = struct {
         return mv;
     }
 
-    fn get_mem_offset(allocator: std.mem.Allocator, input: []const u8) !struct { offset: usize, out_str: []const u8 } {
+    fn get_mem_offset(allocator: std.mem.Allocator, input: []const u8) !struct { offset: isize, out_str: []const u8 } {
         if (input.len == 0) {
             return .{ .offset = 0, .out_str = try allocator.dupe(u8, "") };
         }
-        const plus = std.mem.indexOf(u8, input, "+") orelse return .{ .offset = 0, .out_str = try allocator.dupe(u8, input) };
-        const offset: []const u8 = input[plus..];
-        const reg: []const u8 = input[0..plus];
-        var mult: u8 = 0;
-        const is_byte = std.mem.indexOf(u8, offset, "byte");
-        const is_int = std.mem.indexOf(u8, offset, "int");
-        if (is_byte) |_| {
-            mult = 1;
-        } else if (is_int) |_| {
+
+        const plus_idx = std.mem.indexOf(u8, input, "+") orelse {
+            return .{
+                .offset = 0,
+                .out_str = try allocator.dupe(u8, input),
+            };
+        };
+
+        const reg_part = input[0..plus_idx];
+
+        var mult: isize = 0;
+        if (std.mem.indexOf(u8, input[plus_idx..], "byte")) |_| {
+            mult = 8; // TODO
+        } else if (std.mem.indexOf(u8, input[plus_idx..], "int")) |_| {
             mult = 8;
         } else {
             mult = 16;
         }
-        const slice = try Emitter.atoi(offset);
-        const num = std.fmt.parseInt(usize, slice, 10) catch {
-            std.debug.print("Failed to parse {s}, {s}\n", .{ reg, offset });
-            return error.InvalidCharacter;
+
+        var i = plus_idx + 1;
+        if (i >= input.len) {
+            return .{
+                .offset = -1,
+                .out_str = try allocator.dupe(u8, reg_part),
+            };
+        }
+
+        if (!std.ascii.isDigit(input[i])) {
+            return .{
+                .offset = -2,
+                .out_str = try allocator.dupe(u8, reg_part),
+            };
+        }
+
+        while (i < input.len and !std.ascii.isDigit(input[i])) : (i += 1) {}
+
+        if (i >= input.len) {
+            return .{
+                .offset = 0,
+                .out_str = try allocator.dupe(u8, reg_part),
+            };
+        }
+
+        const num = Emitter.atoi(input[i..]);
+
+        return .{
+            .offset = num * mult,
+            .out_str = try allocator.dupe(u8, reg_part),
         };
-        return .{ .offset = num * mult, .out_str = try allocator.dupe(u8, reg) };
     }
 
     fn get_mem_reg_offset(allocator: std.mem.Allocator, input: []const u8) !struct { offset: usize, out_str: []const u8 } {
@@ -304,18 +329,18 @@ const Emitter = struct {
         }
         const plus = std.mem.indexOf(u8, input, "+") orelse return .{ .offset = 0, .out_str = try allocator.dupe(u8, "") };
         const offset: []const u8 = input[plus..];
-        const reg: []const u8 = input[0..plus];
         var mult: u8 = 0;
-        const is_byte = std.mem.indexOf(u8, offset, "byte");
-        const is_int = std.mem.indexOf(u8, offset, "int");
-        if (is_byte) |_| {
-            mult = 1;
-        } else if (is_int) |_| {
+        if (std.mem.indexOf(u8, offset, "byte")) |_| {
+            mult = 8; // TODO
+        } else if (std.mem.indexOf(u8, offset, "int")) |_| {
             mult = 8;
-        } else {
+        } else if (std.mem.indexOf(u8, offset, "real")) |_| {
             mult = 16;
+        } else {
+            return .{ .offset = 0, .out_str = try allocator.dupe(u8, "") };
         }
-        return .{ .offset = mult, .out_str = try allocator.dupe(u8, reg) };
+
+        return .{ .offset = mult, .out_str = try allocator.dupe(u8, offset[1..]) };
     }
 
     fn is_on_stack(name: []const u8, tf: ?*c.struct_tac_func) !bool {
@@ -337,6 +362,8 @@ const Emitter = struct {
         if (std.mem.eql(u8, reg, "(null)")) {
             return c_alloc.dupe(u8, reg);
         }
+
+        std.debug.print("IN {s}, ", .{reg});
 
         const tac_func = tf orelse return error.NullPointer;
 
@@ -389,7 +416,7 @@ const Emitter = struct {
             if (mem_offset >= 0) {
                 ret = try std.fmt.allocPrint(c_alloc, "{d}({s})", .{ mem_offset, arg_reg });
             } else {
-                ret = try std.fmt.allocPrint(c_alloc, "({s}, {s}, {d}", .{ arg_reg, reg_offset, mult });
+                ret = try std.fmt.allocPrint(c_alloc, "({s}, {s}, {d})", .{ arg_reg, reg_offset, mult });
             }
         } else if (std.mem.indexOf(u8, cmp, "%ar")) |idx| {
             ret = try get_arg_register(c_alloc, cmp[idx + 3 ..], rk);
@@ -397,6 +424,8 @@ const Emitter = struct {
             ret = try get_param_register(c_alloc, cmp[idx + 3 ..], rk);
         } else if (std.mem.indexOf(u8, cmp, "%tr")) |idx| {
             ret = try get_temp_register(c_alloc, cmp[idx + 3 ..], rk);
+        } else if (std.mem.indexOf(u8, cmp, "$x")) |idx| {
+            ret = try std.fmt.allocPrint(c_alloc, "_double_{s}", .{cmp[idx + 2 ..]});
         } else if (cmp[0] == '$') {
             ret = try c_alloc.dupe(u8, reg[1..]);
         } else if (std.mem.eql(u8, cmp, "errno")) {
@@ -407,27 +436,30 @@ const Emitter = struct {
             !std.mem.eql(u8, std.mem.span(tac_func.name), "global"))
         {
             if (mem_offset == 0) {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}(sp)", .{reg});
+                ret = try std.fmt.allocPrint(c_alloc, "{s}(sp)", .{cmp});
             } else if (mem_offset > 0) {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}+{d}(sp)", .{ reg, mem_offset });
+                ret = try std.fmt.allocPrint(c_alloc, "{s}+{d}(sp)", .{ cmp, mem_offset });
             } else {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}(sp, {s}, {d})", .{ reg, reg_offset, mult });
+                ret = try std.fmt.allocPrint(c_alloc, "{s}(sp, {s}, {d})", .{ cmp, reg_offset, mult });
             }
         } else if (try is_on_stack(m_offset.out_str, tac_func) and
             std.mem.eql(u8, std.mem.span(tac_func.name), "global"))
         {
             if (mem_offset == 0) {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}", .{reg});
+                ret = try std.fmt.allocPrint(c_alloc, "{s}", .{cmp});
             } else if (mem_offset > 0) {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}+{d}", .{ reg, mem_offset });
+                ret = try std.fmt.allocPrint(c_alloc, "{s}+{d}", .{ cmp, mem_offset });
             } else {
-                ret = try std.fmt.allocPrint(c_alloc, "{s}({s}, {d})", .{ reg, reg_offset, mult });
+                // TODO;
+                ret = try std.fmt.allocPrint(c_alloc, "{s}(sp, {s}, {d})", .{ cmp, reg_offset, mult });
             }
         }
 
         if (ret) |r| {
+            std.debug.print("OUT {s}\n", .{r});
             return r;
         } else {
+            std.debug.print("OUT {s}\n", .{reg});
             return try c_alloc.dupe(u8, reg);
         }
     }
@@ -521,9 +553,128 @@ const Emitter = struct {
         }
     }
 
+    fn trim(s: []const u8) []const u8 {
+        return std.mem.trim(u8, s, " \t\n\r");
+    }
+
+    fn parse_bis(o: []const u8) ?struct {
+        b: []const u8,
+        i: []const u8,
+        s: []const u8,
+    } {
+        if (o.len < 5 or o[0] != '(' or o[o.len - 1] != ')') return null;
+
+        var it = std.mem.splitScalar(u8, o[1 .. o.len - 1], ',');
+
+        const b = Emitter.trim(it.next() orelse return null);
+        const i = Emitter.trim(it.next() orelse return null);
+        const s = Emitter.trim(it.next() orelse return null);
+
+        if (it.next() != null) return null;
+
+        return .{ .b = b, .i = i, .s = s };
+    }
+
+    fn insert_bis_expansion(allocator: std.mem.Allocator, t: *c.struct_tac, w: *std.Io.Writer) !void {
+        if (Emitter.parse_bis(std.mem.span(t.r))) |bis| {
+            try w.print("\tslli x5, {s}, {d}\n", .{ bis.i, std.math.log2(try std.fmt.parseInt(usize, bis.s, 10)) });
+            try w.print("\tadd x5, {s}, x5\n", .{bis.b});
+            std.c.free(t.r);
+            t.r = try allocator.dupeZ(u8, "0(x5)");
+        }
+        if (Emitter.parse_bis(std.mem.span(t.l))) |bis| {
+            try w.print("\tslli x5, {s}, {d}\n", .{ bis.i, std.math.log2(try std.fmt.parseInt(usize, bis.s, 10)) });
+            try w.print("\tadd x5, {s}, x5\n", .{bis.b});
+            std.c.free(t.l);
+            t.l = try allocator.dupeZ(u8, "0(x5)");
+        }
+    }
+
+    fn emit_assignment(tac: *c.struct_tac, w: *std.Io.Writer) void {
+        const is_l_reg = Emitter.is_reg(std.mem.span(tac.l));
+        const is_r_reg = Emitter.is_reg(std.mem.span(tac.r));
+
+        const is_r_imm = std.fmt.parseInt(isize, std.mem.span(tac.r), 10) catch null != null;
+
+        var is_l_mem = !is_l_reg;
+        var is_r_mem = !is_r_reg and !is_r_imm;
+
+        if (std.mem.indexOf(u8, std.mem.span(tac.l), "(")) |_| {
+            is_l_mem = false;
+        }
+
+        if (std.mem.indexOf(u8, std.mem.span(tac.r), "(")) |_| {
+            is_r_mem = false;
+        }
+
+        // reg, imm
+        if (is_r_imm) {
+            w.print("\tli {s}, {s}\n", .{
+                std.mem.span(tac.l),
+                std.mem.span(tac.r),
+            }) catch return;
+            // reg, reg
+        } else if (is_l_reg and is_r_reg) {
+            var mv: []const u8 = "mv"; // x->x
+            if (tac.l[0] == 'f' and tac.r[0] == 'x') {
+                mv = "fcvt.d.l";
+            } else if (tac.l[0] == 'x' and tac.r[0] == 'f') {
+                mv = "fcvt.l.d";
+            } else if (tac.l[0] == 'f' and tac.r[0] == 'f') {
+                mv = "fmv.d";
+            }
+            w.print("\t{s} {s}, {s}\n", .{
+                mv,
+                std.mem.span(tac.l),
+                std.mem.span(tac.r),
+            }) catch return;
+            // reg, offset()
+        } else if (is_l_reg and !is_r_mem) {
+            var ld: []const u8 = "ld";
+            if (tac.l[0] == 'f') {
+                ld = "fld";
+            }
+            w.print("\t{s} {s}, {s}\n", .{
+                ld, std.mem.span(tac.l), std.mem.span(tac.r),
+            }) catch return;
+            // reg, mem
+        } else if (is_l_reg and is_r_mem) {
+            w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.r) }) catch return;
+            var ld: []const u8 = "ld";
+            if (tac.l[0] == 'f') {
+                ld = "fld";
+            }
+            w.print("\t{s} {s}, {s}\n", .{
+                ld, std.mem.span(tac.l), "0(x5)",
+            }) catch return;
+            // mem, reg
+        } else if (is_l_mem and is_r_reg) {
+            w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.l) }) catch return;
+            if (tac.r[0] == 'f') {
+                w.print("\t{s} {s}, {s}\n", .{ "fsd", std.mem.span(tac.r), "0(x5)" }) catch return;
+            } else {
+                w.print("\t{s} {s}, {s}\n", .{
+                    "sd", std.mem.span(tac.r), "0(x5)",
+                }) catch return;
+            }
+            // offset(), reg
+        } else if (!is_l_mem and is_r_reg) {
+            if (tac.r[0] == 'f') {
+                w.print("\t{s} {s}, {s}\n", .{ "fsd", std.mem.span(tac.r), std.mem.span(tac.l) }) catch return;
+            } else {
+                w.print("\t{s} {s}, {s}\n", .{
+                    "sd", std.mem.span(tac.r), std.mem.span(tac.l),
+                }) catch return;
+            }
+        } else {
+            std.debug.print("Unknown '=' type.\n{s} {s} {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) });
+        }
+    }
+
     fn emit_tacs(self: *Emitter, t: ?*c.struct_tac, ts: ?*c.struct_tac_stack, w: *std.Io.Writer) void {
         if (t) |tac| {
-            // w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+            w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+            Emitter.insert_bis_expansion(std.heap.c_allocator, tac, w) catch {};
             if (c_str_cmp(tac.op, "==")) {
                 // no newline, wait for following label
                 w.print("\t{s} {s}, {s}, ", .{ "beq", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
@@ -537,63 +688,18 @@ const Emitter = struct {
                 // add label and newline to above
                 w.print("{s}\n", .{std.mem.span(tac.l)}) catch return;
             } else if (c_str_cmp(tac.op, "=")) {
-                var is_l_reg = false;
-                for (all_regs) |r| {
-                    if (c_str_cmp(tac.l, r)) {
-                        is_l_reg = true;
-                        break;
-                    }
-                }
-                var is_r_reg = false;
-                for (all_regs) |r| {
-                    if (c_str_cmp(tac.r, r)) {
-                        is_r_reg = true;
-                        break;
-                    }
-                }
-                const is_r_imm = std.fmt.parseInt(isize, std.mem.span(tac.r), 10) catch null != null;
-                //const is_mem = !is_reg and !is_imm;
-
-                if (is_r_imm) {
-                    w.print("\tli {s}, {s}\n", .{
-                        std.mem.span(tac.l),
-                        std.mem.span(tac.r),
-                    }) catch return;
-                } else if (is_l_reg and is_r_reg) {
-                    var mv: []const u8 = "mv"; // x->x
-                    if (tac.l[0] == 'f' and tac.r[0] == 'x') {
-                        mv = "fcvt.d.l";
-                    } else if (tac.l[0] == 'x' and tac.r[0] == 'f') {
-                        mv = "fcvt.l.d";
-                    } else if (tac.l[0] == 'f' and tac.r[0] == 'f') {
-                        mv = "fmv.d";
-                    }
-                    w.print("\t{s} {s}, {s}\n", .{
-                        mv,
-                        std.mem.span(tac.l),
-                        std.mem.span(tac.r),
-                    }) catch return;
-                } else if (is_l_reg) {
-                    var ld: []const u8 = "ld";
-                    if (tac.l[0] == 'f') {
-                        ld = "fld";
-                    }
-                    w.print("\t{s} {s}, {s}\n", .{
-                        ld, std.mem.span(tac.l), std.mem.span(tac.r),
-                    }) catch return;
-                } else if (is_r_reg) {
-                    var sd: []const u8 = "sd";
-                    if (tac.r[0] == 'f') {
-                        sd = "fsd";
-                    }
-                    w.print("\t{s} {s}, {s}\n", .{
-                        sd, std.mem.span(tac.r), std.mem.span(tac.l),
-                    }) catch return;
-                } else {
-                    std.debug.print("Unknown '=' type.\n{s} {s} {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) });
-                }
+                Emitter.emit_assignment(tac, w);
             } else if (c_str_cmp(tac.op, "=&")) {
-                w.print("\t{s} {s}, {s}\n", .{ "la", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                if (!Emitter.is_reg(std.mem.span(tac.l))) {
+                    w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.r) }) catch return;
+                    w.print("\t{s} {s}, {s}\n", .{ "sd", "x5", std.mem.span(tac.l) }) catch return;
+                } else if (std.mem.indexOf(u8, std.mem.span(tac.r), "(sp)")) |idx| {
+                    // addi x6, sp, _start_a
+                    const stack_name = std.mem.span(tac.r)[0..idx];
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "addi", std.mem.span(tac.l), "sp", stack_name }) catch return;
+                } else {
+                    w.print("\t{s} {s}, {s}\n", .{ "la", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                }
             } else if (c_str_cmp(tac.op, "r2i")) {
                 w.print("\t{s} {s}, {s}, {s}\n", .{ "fcvt.l.d", std.mem.span(tac.l), std.mem.span(tac.r), "rtz" }) catch return;
             } else if (c_str_cmp(tac.op, "cdf")) {
@@ -627,7 +733,12 @@ const Emitter = struct {
             } else if (c_str_cmp(tac.op, "/")) {
                 w.print("\t{s}, {s}, {s}, {s}\n", .{ "div", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             } else if (c_str_cmp(tac.op, "call")) {
-                w.print("\t{s} {s}\n", .{ "jal", std.mem.span(tac.l) }) catch return;
+                if (c_str_cmp(tac.l, "__exit__")) {
+                    _ = w.write("\tli a7, 93\n") catch return;
+                    _ = w.write("\tecall\n") catch return;
+                } else if (!c_str_cmp(tac.l, "__real2int__")) {
+                    w.print("\t{s} {s}\n", .{ "jal", std.mem.span(tac.l) }) catch return;
+                }
             } else if (c_str_cmp(tac.op, "calli")) {
                 if (!Emitter.is_reg(std.mem.span(tac.l))) {
                     w.print("\t{s} x5, {s}\n", .{ "ld", std.mem.span(tac.l) }) catch return;
@@ -635,6 +746,8 @@ const Emitter = struct {
                 } else {
                     w.print("\t{s} ra, {s}, 0\n", .{ "jalr", std.mem.span(tac.l) }) catch return;
                 }
+            } else if (c_str_cmp(tac.op, "dbg")) {
+                w.print("\t.loc 1 {s}\n", .{std.mem.span(tac.r)}) catch return;
             }
 
             w.flush() catch {
@@ -657,7 +770,7 @@ const Emitter = struct {
                     continue;
                 };
                 if (c_str_cmp(node.r, "byte")) {
-                    mult = 1;
+                    mult = 8; // TODO
                 } else if (c_str_cmp(node.r, "int")) {
                     mult = 8;
                 } else if (c_str_cmp(node.r, "fn")) {
@@ -743,6 +856,7 @@ const Emitter = struct {
             var stack_size: usize = 0;
             if (c_str_cmp(func.name, "global")) {
                 _ = w.write("\n\t.globl _start\n\t.section .data\n\n") catch return;
+                _ = w.write("\n.balign 16\n\n") catch return;
                 self.emit_static(func.stack, w);
                 _ = w.write("\n\t.section .text\n\n") catch return;
             } else {
@@ -757,8 +871,8 @@ const Emitter = struct {
                     _ = w.write("\tli a7, 93\n") catch return;
                     _ = w.write("\tecall\n") catch return;
                 } else {
-                    _ = w.write("\tld ra, 16(s0)\n") catch return;
-                    _ = w.write("\tld s0, 8(s0)\n") catch return;
+                    _ = w.print("\tld ra, {d}(s0)\n", .{stack_size - 8}) catch return;
+                    _ = w.print("\tld s0, {d}(s0)\n", .{stack_size - 16}) catch return;
                     _ = w.print("\taddi sp, sp, {d}\n", .{stack_size}) catch return;
                     _ = w.write("\tret\n\n") catch return;
                 }
@@ -780,6 +894,7 @@ export fn riscv_emit(fname: [*:0]const u8, tf: ?*c.struct_tac_func) c_int {
         defer e.deinit();
         var w: *std.Io.Writer = &e.obj_file.interface;
         defer w.flush() catch {};
+        w.print("\t.file 1 \"{s}\"\n", .{fname}) catch return 1;
         e.backpatch(tf, tf) catch |err| {
             std.debug.print("Backpatch failed: {any}\n", .{err});
             return 1;
