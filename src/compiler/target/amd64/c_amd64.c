@@ -1104,7 +1104,7 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += size;
+				arg_spill_size += -1 * size;
 				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
@@ -1113,7 +1113,7 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += size;
+				arg_spill_size += -1 * size;
 				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
@@ -1122,7 +1122,7 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += size;
+				arg_spill_size += -1 * size;
 				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
 			}
 		}
