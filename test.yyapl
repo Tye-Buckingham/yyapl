@@ -1,5 +1,0 @@
-byte _start(void)
-{
-	byte[1] a;
-	return (a[(0)]);
-}
