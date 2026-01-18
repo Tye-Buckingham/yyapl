@@ -5,21 +5,24 @@ const c = @cImport({
 });
 
 // TODO: use calling conventions, currently uses all regs (except scratch) the same
-const temp_regs = [_][]const u8{ "x6", "x7", "x28", "x29", "x30", "x31" };
+const temp_regs = [_][]const u8{ "x7", "x28", "x29", "x30", "x31" };
 const saved_regs = [_][]const u8{ "x9", "x18", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27" };
 const arg_regs = [_][]const u8{ "x12", "x13", "x14", "x15", "x16", "x17" };
 const ret_regs = [_][]const u8{ "x10", "x11" };
 
 const fp_temp_regs = [_][]const u8{ "f0", "f1", "f2", "f3", "f4", "f6", "f7", "f28", "f29", "f30", "f31" };
-const fp_saved_regs = [_][]const u8{ "f8", "f9", "f18", "f19", "f20", "f21", "f22", "f23", "f24", "f25", "f26", "f27" };
+const fp_saved_regs = [_][]const u8{ "f9", "f18", "f19", "f20", "f21", "f22", "f23", "f24", "f25", "f26", "f27" };
 const fp_arg_regs = [_][]const u8{ "f12", "f13", "f14", "f15", "f16", "f17" };
 const fp_ret_regs = [_][]const u8{ "f10", "f11" };
 
 const regs = temp_regs ++ saved_regs ++ arg_regs ++ ret_regs;
 const fp_regs = fp_temp_regs ++ fp_saved_regs ++ fp_arg_regs ++ fp_ret_regs;
-const all_regs = regs ++ fp_regs ++ .{ "x5", "f5" };
+const all_regs = regs ++ fp_regs ++ .{ "x5", "x6", "f5", "f9" };
+
+var current_scratch: u8 = 5;
 
 const RegKind = enum { REG_BYTE, REG_INT, REG_REAL, REG_FN, NOT_REG };
+const HS = enum { R, L, B, N };
 
 const Emitter = struct {
     fp_thread: *std.Io.Threaded,
@@ -225,18 +228,40 @@ const Emitter = struct {
 
     fn get_matching_scratch(allocator: std.mem.Allocator, reg: []const u8) ![]const u8 {
         if (Emitter.is_reg(reg) and reg[0] == 'f') {
-            std.debug.print("DEBUG: {s}\n", .{reg});
+            if (current_scratch == 5) {
+                current_scratch = 6;
+                return allocator.dupe(u8, "f6");
+            }
+            current_scratch = 5;
             return allocator.dupe(u8, "f5");
         } else {
+            if (current_scratch == 5) {
+                current_scratch = 6;
+                return allocator.dupe(u8, "x6");
+            }
+            current_scratch = 5;
             return allocator.dupe(u8, "x5");
         }
     }
 
-    fn needs_scratch(t: *c.struct_tac) bool {
-        const not_required = [_][]const u8{ "=&", "call", "calli", "je", "jne", "[jne]", "[je]", "L", "dbg" };
+    fn needs_scratch(t: *c.struct_tac) ?HS {
+        const not_required = [_][]const u8{
+            "=&",
+            "call",
+            "calli",
+            "je",
+            "jne",
+            "[jne]",
+            "[je]",
+            "[==]",
+            "[!=]",
+            "L",
+            "dbg",
+            "label",
+        };
         for (not_required) |nr| {
             if (c_str_cmp(t.op, nr)) {
-                return false;
+                return null;
             }
         }
         const lhs_is_reg = Emitter.is_reg(std.mem.span(t.l));
@@ -245,26 +270,55 @@ const Emitter = struct {
 
         if (lhs_is_reg) {
             if (rhs_is_reg) {
-                return false;
+                return null;
             }
             if (rhs_is_imm) {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        const needs_bhs = [_][]const u8{ "+", "-", "-", "*" };
+        for (needs_bhs) |bhs| {
+            if (c_str_cmp(t.op, bhs)) {
+                if (!rhs_is_reg) {
+                    return HS.R;
+                }
+                if (!lhs_is_reg) {
+                    return HS.L;
+                }
+            }
+        }
+
+        if (rhs_is_imm and !lhs_is_reg) {
+            return HS.L;
+        }
+
+        return null;
     }
 
-    fn get_scratch_move(allocator: std.mem.Allocator, t: *c.struct_tac) !*c.struct_tac {
+    fn get_scratch_move(allocator: std.mem.Allocator, t: *c.struct_tac, side: HS) !*c.struct_tac {
         const mv: *c.struct_tac = c.Tac();
         const scr_reg = try Emitter.get_matching_scratch(allocator, std.mem.span(t.r));
         defer allocator.free(scr_reg);
         mv.op = try allocator.dupeZ(u8, "=");
         mv.l = try allocator.dupeZ(u8, scr_reg);
-        mv.r = try allocator.dupeZ(u8, std.mem.span(t.r));
 
-        std.c.free(t.r);
-        t.r = try allocator.dupeZ(u8, std.mem.span(mv.l));
+        switch (side) {
+            HS.R => {
+                mv.r = try allocator.dupeZ(u8, std.mem.span(t.r));
+                std.c.free(t.r);
+                t.r = try allocator.dupeZ(u8, std.mem.span(mv.l));
+            },
+            HS.L => {
+                mv.r = try allocator.dupeZ(u8, std.mem.span(t.l));
+                std.c.free(t.l);
+                t.l = try allocator.dupeZ(u8, std.mem.span(mv.l));
+            },
+            else => {
+                return error.InvalidArgument;
+            },
+        }
+
         return mv;
     }
 
@@ -363,8 +417,6 @@ const Emitter = struct {
             return c_alloc.dupe(u8, reg);
         }
 
-        std.debug.print("IN {s}, ", .{reg});
-
         const tac_func = tf orelse return error.NullPointer;
 
         const r_offset = try get_mem_reg_offset(c_alloc, reg);
@@ -456,10 +508,8 @@ const Emitter = struct {
         }
 
         if (ret) |r| {
-            std.debug.print("OUT {s}\n", .{r});
             return r;
         } else {
-            std.debug.print("OUT {s}\n", .{reg});
             return try c_alloc.dupe(u8, reg);
         }
     }
@@ -522,7 +572,7 @@ const Emitter = struct {
                     spill.spill = try allocator.dupeZ(u8, std.mem.span(current.l)[1..]);
                     spill.pos = -1;
                     spill.next = null;
-                    c.stack_append_spill(tf, spill, "");
+                    c.stack_append_spill(tf, spill, "(sp)");
                     std.c.free(current.l);
                     current.l = try allocator.dupeZ(u8, std.mem.span(spill.spill));
                     c.spill_free(spill);
@@ -533,17 +583,20 @@ const Emitter = struct {
                     spill.spill = try allocator.dupeZ(u8, std.mem.span(current.r)[1..]);
                     spill.pos = -1;
                     spill.next = null;
-                    c.stack_append_spill(tf, spill, "");
+                    c.stack_append_spill(tf, spill, "(sp)");
                     std.c.free(current.r);
                     current.r = try allocator.dupeZ(u8, std.mem.span(spill.spill));
                     c.spill_free(spill);
                 }
-                if (needs_scratch(current)) {
-                    const mv = try Emitter.get_scratch_move(allocator, current);
+                while (needs_scratch(current)) |hs| {
+                    const mv = try Emitter.get_scratch_move(allocator, current, hs);
+
                     if (prev) |p| {
                         p.next = mv;
-                    } // TODO:
+                    }
                     mv.next = curr;
+
+                    prev = mv;
                 }
 
                 prev = curr;
@@ -598,17 +651,18 @@ const Emitter = struct {
     ) !void {
         if (Emitter.parse_bis(std.mem.span(t.r))) |bis| {
             const scale = try std.fmt.parseInt(usize, bis.s, 10);
-
+            const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(t.r));
+            defer allocator.free(scratch);
             try w.print(
-                "\tslli x5, {s}, {d}\n",
-                .{ bis.i, std.math.log2(scale) },
+                "\tslli {s}, {s}, {d}\n",
+                .{ scratch, bis.i, std.math.log2(scale) },
             );
             try w.print(
-                "\tadd x5, {s}, x5\n",
-                .{bis.b},
+                "\tadd {s}, {s}, {s}\n",
+                .{ scratch, bis.b, scratch },
             );
 
-            const temp = try std.fmt.allocPrint(allocator, "{s}(x5)", .{bis.o});
+            const temp = try std.fmt.allocPrint(allocator, "{s}({s})", .{ bis.o, scratch });
             std.c.free(t.r);
             t.r = try allocator.dupeZ(u8, temp);
             allocator.free(temp);
@@ -616,24 +670,25 @@ const Emitter = struct {
 
         if (Emitter.parse_bis(std.mem.span(t.l))) |bis| {
             const scale = try std.fmt.parseInt(usize, bis.s, 10);
-
+            const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(t.l));
+            defer allocator.free(scratch);
             try w.print(
-                "\tslli x5, {s}, {d}\n",
-                .{ bis.i, std.math.log2(scale) },
+                "\tslli {s}, {s}, {d}\n",
+                .{ scratch, bis.i, std.math.log2(scale) },
             );
             try w.print(
-                "\tadd x5, {s}, x5\n",
-                .{bis.b},
+                "\tadd {s}, {s}, {s}\n",
+                .{ scratch, bis.b, scratch },
             );
 
-            const temp = try std.fmt.allocPrint(allocator, "{s}(x5)", .{bis.o});
+            const temp = try std.fmt.allocPrint(allocator, "{s}({s})", .{ bis.o, scratch });
             std.c.free(t.l);
             t.l = try allocator.dupeZ(u8, temp);
             allocator.free(temp);
         }
     }
 
-    fn emit_assignment(tac: *c.struct_tac, w: *std.Io.Writer) void {
+    fn emit_assignment(tac: *c.struct_tac, w: *std.Io.Writer) !void {
         const is_l_reg = Emitter.is_reg(std.mem.span(tac.l));
         const is_r_reg = Emitter.is_reg(std.mem.span(tac.r));
 
@@ -649,7 +704,7 @@ const Emitter = struct {
         if (std.mem.indexOf(u8, std.mem.span(tac.r), "(")) |_| {
             is_r_mem = false;
         }
-
+        const allocator = std.heap.c_allocator;
         // reg, imm
         if (is_r_imm) {
             w.print("\tli {s}, {s}\n", .{
@@ -682,22 +737,26 @@ const Emitter = struct {
             }) catch return;
             // reg, mem
         } else if (is_l_reg and is_r_mem) {
-            w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.r) }) catch return;
+            const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(tac.r));
+            defer allocator.free(scratch);
+            w.print("\t{s} {s}, {s}\n", .{ "la", scratch, std.mem.span(tac.r) }) catch return;
             var ld: []const u8 = "ld";
             if (tac.l[0] == 'f') {
                 ld = "fld";
             }
-            w.print("\t{s} {s}, {s}\n", .{
-                ld, std.mem.span(tac.l), "0(x5)",
+            w.print("\t{s} {s}, 0({s})\n", .{
+                ld, std.mem.span(tac.l), scratch,
             }) catch return;
             // mem, reg
         } else if (is_l_mem and is_r_reg) {
-            w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.l) }) catch return;
+            const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(tac.r));
+            defer allocator.free(scratch);
+            w.print("\t{s} {s}, {s}\n", .{ "la", scratch, std.mem.span(tac.l) }) catch return;
             if (tac.r[0] == 'f') {
-                w.print("\t{s} {s}, {s}\n", .{ "fsd", std.mem.span(tac.r), "0(x5)" }) catch return;
+                w.print("\t{s} {s}, 0({s})\n", .{ "fsd", std.mem.span(tac.r), scratch }) catch return;
             } else {
-                w.print("\t{s} {s}, {s}\n", .{
-                    "sd", std.mem.span(tac.r), "0(x5)",
+                w.print("\t{s} {s}, 0({s})\n", .{
+                    "sd", std.mem.span(tac.r), scratch,
                 }) catch return;
             }
             // offset(), reg
@@ -714,7 +773,8 @@ const Emitter = struct {
         }
     }
 
-    fn emit_tacs(self: *Emitter, t: ?*c.struct_tac, ts: ?*c.struct_tac_stack, w: *std.Io.Writer) void {
+    fn emit_tacs(self: *Emitter, t: ?*c.struct_tac, ts: ?*c.struct_tac_stack, w: *std.Io.Writer) !void {
+        const allocator = std.heap.c_allocator;
         if (t) |tac| {
             // w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             Emitter.insert_bis_expansion(std.heap.c_allocator, tac, w) catch {};
@@ -731,11 +791,13 @@ const Emitter = struct {
                 // add label and newline to above
                 w.print("{s}\n", .{std.mem.span(tac.l)}) catch return;
             } else if (c_str_cmp(tac.op, "=")) {
-                Emitter.emit_assignment(tac, w);
+                try Emitter.emit_assignment(tac, w);
             } else if (c_str_cmp(tac.op, "=&")) {
                 if (!Emitter.is_reg(std.mem.span(tac.l))) {
-                    w.print("\t{s} {s}, {s}\n", .{ "la", "x5", std.mem.span(tac.r) }) catch return;
-                    w.print("\t{s} {s}, {s}\n", .{ "sd", "x5", std.mem.span(tac.l) }) catch return;
+                    const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(tac.r));
+                    defer allocator.free(scratch);
+                    w.print("\t{s} {s}, {s}\n", .{ "la", scratch, std.mem.span(tac.r) }) catch return;
+                    w.print("\t{s} {s}, {s}\n", .{ "sd", scratch, std.mem.span(tac.l) }) catch return;
                 } else if (std.mem.indexOf(u8, std.mem.span(tac.r), "(sp)")) |idx| {
                     // addi x6, sp, _start_a
                     const stack_name = std.mem.span(tac.r)[0..idx];
@@ -783,9 +845,11 @@ const Emitter = struct {
                     w.print("\t{s} {s}\n", .{ "jal", std.mem.span(tac.l) }) catch return;
                 }
             } else if (c_str_cmp(tac.op, "calli")) {
+                const scratch = try Emitter.get_matching_scratch(allocator, std.mem.span(tac.r));
+                defer allocator.free(scratch);
                 if (!Emitter.is_reg(std.mem.span(tac.l))) {
-                    w.print("\t{s} x5, {s}\n", .{ "ld", std.mem.span(tac.l) }) catch return;
-                    w.print("\t{s} ra, x5, 0\n", .{"jalr"}) catch return;
+                    w.print("\t{s} {s}, {s}\n", .{ "ld", scratch, std.mem.span(tac.l) }) catch return;
+                    w.print("\t{s} ra, {s}, 0\n", .{ "jalr", scratch }) catch return;
                 } else {
                     w.print("\t{s} ra, {s}, 0\n", .{ "jalr", std.mem.span(tac.l) }) catch return;
                 }
@@ -796,7 +860,7 @@ const Emitter = struct {
             w.flush() catch {
                 std.debug.print("Stack section flush failed \n", .{});
             };
-            self.emit_tacs(tac.next, ts, w);
+            try self.emit_tacs(tac.next, ts, w);
         }
     }
 
@@ -893,7 +957,7 @@ const Emitter = struct {
         return;
     }
 
-    fn emit_func(self: *Emitter, f: ?*c.struct_tac_func, w: *std.Io.Writer) void {
+    fn emit_func(self: *Emitter, f: ?*c.struct_tac_func, w: *std.Io.Writer) !void {
         if (f) |func| {
             std.debug.print("riscv emitting {s}\n", .{func.name});
             var stack_size: usize = 0;
@@ -908,7 +972,7 @@ const Emitter = struct {
                 w.print("\taddi sp, sp, -{d}\n", .{stack_size}) catch return;
                 w.print("\tsd ra, {d}(sp)\n", .{stack_size - 8}) catch return;
                 w.print("\tsd s0, {d}(sp)\n", .{stack_size - 16}) catch return;
-                self.emit_tacs(func.stms, func.stack, w);
+                try self.emit_tacs(func.stms, func.stack, w);
                 if (c_str_cmp(func.name, "_start")) {
                     _ = w.write("\tli a7, 93\n") catch return;
                     _ = w.write("\tecall\n") catch return;
@@ -920,7 +984,7 @@ const Emitter = struct {
                 }
             }
             w.flush() catch {};
-            self.emit_func(func.next, w);
+            try self.emit_func(func.next, w);
         }
 
         return;
@@ -941,7 +1005,10 @@ export fn riscv_emit(fname: [*:0]const u8, tf: ?*c.struct_tac_func) c_int {
             std.debug.print("Backpatch failed: {any}\n", .{err});
             return 1;
         };
-        e.emit_func(tf, w);
+        e.emit_func(tf, w) catch {
+            std.debug.print("rv emit failed\n", .{});
+            return 1;
+        };
         std.debug.print("Emitter success\n", .{});
         return 0;
     }
