@@ -557,14 +557,25 @@ const Emitter = struct {
         return std.mem.trim(u8, s, " \t\n\r");
     }
 
-    fn parse_bis(o: []const u8) ?struct {
+    fn parse_bis(operand: []const u8) ?struct {
+        o: []const u8,
         b: []const u8,
         i: []const u8,
         s: []const u8,
     } {
-        if (o.len < 5 or o[0] != '(' or o[o.len - 1] != ')') return null;
+        var o: []const u8 = "0";
 
-        var it = std.mem.splitScalar(u8, o[1 .. o.len - 1], ',');
+        const lparen = std.mem.indexOfScalar(u8, operand, '(') orelse return null;
+
+        if (operand[operand.len - 1] != ')') return null;
+
+        if (lparen > 0) {
+            o = Emitter.trim(operand[0..lparen]);
+        }
+
+        const inner = operand[lparen + 1 .. operand.len - 1];
+
+        var it = std.mem.splitScalar(u8, inner, ',');
 
         const b = Emitter.trim(it.next() orelse return null);
         const i = Emitter.trim(it.next() orelse return null);
@@ -572,21 +583,53 @@ const Emitter = struct {
 
         if (it.next() != null) return null;
 
-        return .{ .b = b, .i = i, .s = s };
+        return .{
+            .o = o,
+            .b = b,
+            .i = i,
+            .s = s,
+        };
     }
 
-    fn insert_bis_expansion(allocator: std.mem.Allocator, t: *c.struct_tac, w: *std.Io.Writer) !void {
+    fn insert_bis_expansion(
+        allocator: std.mem.Allocator,
+        t: *c.struct_tac,
+        w: *std.Io.Writer,
+    ) !void {
         if (Emitter.parse_bis(std.mem.span(t.r))) |bis| {
-            try w.print("\tslli x5, {s}, {d}\n", .{ bis.i, std.math.log2(try std.fmt.parseInt(usize, bis.s, 10)) });
-            try w.print("\tadd x5, {s}, x5\n", .{bis.b});
+            const scale = try std.fmt.parseInt(usize, bis.s, 10);
+
+            try w.print(
+                "\tslli x5, {s}, {d}\n",
+                .{ bis.i, std.math.log2(scale) },
+            );
+            try w.print(
+                "\tadd x5, {s}, x5\n",
+                .{bis.b},
+            );
+
+            const temp = try std.fmt.allocPrint(allocator, "{s}(x5)", .{bis.o});
             std.c.free(t.r);
-            t.r = try allocator.dupeZ(u8, "0(x5)");
+            t.r = try allocator.dupeZ(u8, temp);
+            allocator.free(temp);
         }
+
         if (Emitter.parse_bis(std.mem.span(t.l))) |bis| {
-            try w.print("\tslli x5, {s}, {d}\n", .{ bis.i, std.math.log2(try std.fmt.parseInt(usize, bis.s, 10)) });
-            try w.print("\tadd x5, {s}, x5\n", .{bis.b});
+            const scale = try std.fmt.parseInt(usize, bis.s, 10);
+
+            try w.print(
+                "\tslli x5, {s}, {d}\n",
+                .{ bis.i, std.math.log2(scale) },
+            );
+            try w.print(
+                "\tadd x5, {s}, x5\n",
+                .{bis.b},
+            );
+
+            const temp = try std.fmt.allocPrint(allocator, "{s}(x5)", .{bis.o});
             std.c.free(t.l);
-            t.l = try allocator.dupeZ(u8, "0(x5)");
+            t.l = try allocator.dupeZ(u8, temp);
+            allocator.free(temp);
         }
     }
 
