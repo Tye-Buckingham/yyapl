@@ -716,7 +716,7 @@ const Emitter = struct {
 
     fn emit_tacs(self: *Emitter, t: ?*c.struct_tac, ts: ?*c.struct_tac_stack, w: *std.Io.Writer) void {
         if (t) |tac| {
-            w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+            // w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             Emitter.insert_bis_expansion(std.heap.c_allocator, tac, w) catch {};
             if (c_str_cmp(tac.op, "==")) {
                 // no newline, wait for following label
@@ -908,14 +908,13 @@ const Emitter = struct {
                 w.print("\taddi sp, sp, -{d}\n", .{stack_size}) catch return;
                 w.print("\tsd ra, {d}(sp)\n", .{stack_size - 8}) catch return;
                 w.print("\tsd s0, {d}(sp)\n", .{stack_size - 16}) catch return;
-                w.print("\tmv s0, sp\n", .{}) catch return;
                 self.emit_tacs(func.stms, func.stack, w);
                 if (c_str_cmp(func.name, "_start")) {
                     _ = w.write("\tli a7, 93\n") catch return;
                     _ = w.write("\tecall\n") catch return;
                 } else {
-                    _ = w.print("\tld ra, {d}(s0)\n", .{stack_size - 8}) catch return;
-                    _ = w.print("\tld s0, {d}(s0)\n", .{stack_size - 16}) catch return;
+                    _ = w.print("\tld ra, {d}(sp)\n", .{stack_size - 8}) catch return;
+                    _ = w.print("\tld s0, {d}(sp)\n", .{stack_size - 16}) catch return;
                     _ = w.print("\taddi sp, sp, {d}\n", .{stack_size}) catch return;
                     _ = w.write("\tret\n\n") catch return;
                 }

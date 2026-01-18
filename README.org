@@ -7,3 +7,4 @@
 ** Linker
 
 ** Known Issues
+   + RISCV uses all regs regardless of convention.
