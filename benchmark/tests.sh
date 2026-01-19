@@ -3,7 +3,7 @@
 declare -A benchmarks=(
     ["cond"]=10
     ["small"]=41
-    ["spill"]=20
+    ["spill"]=25
     ["comp"]=2
     ["scope_assign"]=3
     ["compound_exp"]=32

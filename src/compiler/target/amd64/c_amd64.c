@@ -995,7 +995,7 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 	}
 	else if (strcmp(t->op, "push") == 0) {
 		fprintf(obj_fp, "\t%s%s %s\n", "push",
-			suffix, t->r);
+			"q", t->r);
 	}
 	else if (strcmp(t->op, "L") == 0) {
 		fprintf(obj_fp, "\n%s\n", t->l);
@@ -1093,7 +1093,6 @@ static int emit_stack(const struct tac_stack* s)
 {
 	struct tac* t = s->declares;
 	int stack_size = 0;
-	int arg_spill_size = 8; // ret address at +8
 	int size = 0;
 
 	fprintf(obj_fp, "\n");
@@ -1104,8 +1103,9 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += -1 * size;
-				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
+				char* num = &strstr(t->l, "spillar_")[strlen("spillar_")];
+				int pos = atoi(num) + 1;
+				fprintf(obj_fp, ".equ %s, %d\n", t->l, (pos * 8) + 8);
 			}
 		}
 		else if (strcmp(t->r, "int") == 0 || strcmp(t->r, "fn") == 0) {
@@ -1113,8 +1113,9 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += -1 * size;
-				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
+				char* num = &strstr(t->l, "spillar_")[strlen("spillar_")];
+				int pos = atoi(num) + 1;
+				fprintf(obj_fp, ".equ %s, %d\n", t->l, (pos * 8) + 8);
 			}
 		}
 		else if (strcmp(t->r, "real") == 0) {
@@ -1122,8 +1123,9 @@ static int emit_stack(const struct tac_stack* s)
 				stack_size += size;
 				fprintf(obj_fp, ".equ %s, -%d\n", t->l, stack_size);
 			} else {
-				arg_spill_size += -1 * size;
-				fprintf(obj_fp, ".equ %s, %d\n", t->l, arg_spill_size);
+				char* num = &strstr(t->l, "spillar_")[strlen("spillar_")];
+				int pos = atoi(num) + 1;
+				fprintf(obj_fp, ".equ %s, %d\n", t->l, (pos * 8) + 8);
 			}
 		}
 		else {
