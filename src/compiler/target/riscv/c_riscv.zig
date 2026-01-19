@@ -246,6 +246,16 @@ const Emitter = struct {
         }
     }
 
+    fn needs_accumulator(op: []const u8) bool {
+        const accum_ops = [_][]const u8{ "+", "-", "/", "*", "<<", ">>" };
+        for (accum_ops) |ao| {
+            if (std.mem.eql(u8, op, ao)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     fn needs_scratch(t: *c.struct_tac) ?HS {
         const not_required = [_][]const u8{
             "=&",
@@ -279,7 +289,7 @@ const Emitter = struct {
             }
         }
 
-        const needs_bhs = [_][]const u8{ "+", "-", "-", "*" };
+        const needs_bhs = [_][]const u8{ "+", "-", "/", "*", "==", "!=" };
         for (needs_bhs) |bhs| {
             if (c_str_cmp(t.op, bhs)) {
                 if (!rhs_is_reg) {
@@ -615,7 +625,7 @@ const Emitter = struct {
                     mvs += 1;
                 }
                 // if both ops are mem then store back last lhs reg
-                if (mvs == 2) {
+                if (mvs == 2 and Emitter.needs_accumulator(std.mem.span(current.op))) {
                     const mv = try Emitter.get_post_scratch_save(allocator, current_lhs, std.mem.span(current.l));
                     // insert after current
                     if (current.next) |next| {
@@ -810,18 +820,17 @@ const Emitter = struct {
         if (t) |tac| {
             // w.print("# {s} {s}, {s}\n", .{ std.mem.span(tac.op), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             Emitter.insert_bis_expansion(std.heap.c_allocator, tac, w) catch {};
-            if (c_str_cmp(tac.op, "==")) {
+            if (c_str_cmp(tac.op, "!=") or c_str_cmp(tac.op, "==")) {
                 // no newline, wait for following label
-                w.print("\t{s} {s}, {s}, ", .{ "beq", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
-            } else if (c_str_cmp(tac.op, "!=")) {
-                // no newline, wait for following label
-                w.print("\t{s} {s}, {s}, ", .{ "bne", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
-            } else if (c_str_cmp(tac.op, "je")) {
-                // add label and newline to above
-                w.print("{s}\n", .{std.mem.span(tac.l)}) catch return;
-            } else if (c_str_cmp(tac.op, "jne")) {
-                // add label and newline to above
-                w.print("{s}\n", .{std.mem.span(tac.l)}) catch return;
+                if (tac.next) |label| {
+                    if (c_str_cmp(label.*.op, "je")) {
+                        w.print("\t{s} {s}, {s}, {s}\n", .{ "beq", std.mem.span(tac.l), std.mem.span(tac.r), std.mem.span(label.*.l) }) catch return;
+                    } else {
+                        w.print("\t{s} {s}, {s}, {s}\n", .{ "bne", std.mem.span(tac.l), std.mem.span(tac.r), std.mem.span(label.*.l) }) catch return;
+                    }
+                } else {
+                    std.debug.print("No label following comparison\n", .{});
+                }
             } else if (c_str_cmp(tac.op, "=")) {
                 try Emitter.emit_assignment(tac, w);
             } else if (c_str_cmp(tac.op, "=&")) {
@@ -860,15 +869,15 @@ const Emitter = struct {
                     if (val < 0) {
                         w.print("\t{s} {s}, {s}, {s}\n", .{ "addi", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
                     } else {
-                        w.print("\t{s}, {s}, {s}, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                        w.print("\t{s} {s}, {s}, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
                     }
                 } else {
-                    w.print("\t{s}, {s}, x0, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
                 }
             } else if (c_str_cmp(tac.op, "*")) {
-                w.print("\t{s}, {s}, {s}, {s}\n", .{ "mul", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                w.print("\t{s} {s}, {s}, {s}\n", .{ "mul", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             } else if (c_str_cmp(tac.op, "/")) {
-                w.print("\t{s}, {s}, {s}, {s}\n", .{ "div", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                w.print("\t{s} {s}, {s}, {s}\n", .{ "div", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
             } else if (c_str_cmp(tac.op, "call")) {
                 if (c_str_cmp(tac.l, "__exit__")) {
                     _ = w.write("\tli a7, 93\n") catch return;
