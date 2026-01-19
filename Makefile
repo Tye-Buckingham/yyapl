@@ -136,7 +136,8 @@ $(TEST_TARGET): CFLAGS += -fprofile-arcs -ftest-coverage -DUNIT_TEST -Itest/unit
 $(TEST_TARGET): LDFLAGS += -lgcov
 
 # Add unity.o to test runner
-$(TEST_TARGET): $(TEST_MOCKS) $(TEST_MODULES) $(MODULE_OBJS) $(TEST_OBJS)
+$(TEST_TARGET): $(TEST_MOCKS) $(TEST_MODULES) $(MODULE_OBJS) $(TEST_OBJS) \
+		$(C3_MIPS_LIB) $(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
 	$(MAKE) clean_gen
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 	@echo Running tests...
