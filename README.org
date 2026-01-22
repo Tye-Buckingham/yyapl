@@ -8,3 +8,17 @@
 
 ** Known Issues
    + RISCV uses all regs regardless of convention.
+
+** Resources
+
+   + Modern Compiler Implementation in C
+   + Lex and Yacc
+   + Engineering a Compiler
+   + Compilers: Principles, Techniques and Tools
+   + Computer Architecture a Quanitiative Approach
+   + Linkers and Loaders
+   + Learn to Program with Assembly
+   + Rust Under the Hood
+   + Digital Design and Computer Architecture
+   + Learn Zig: A Reimagined Introduction to Low-Level Programming with Zig
+   + In Praise of The RISC-V Reader
