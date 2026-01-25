@@ -894,6 +894,18 @@ const Emitter = struct {
                 } else {
                     w.print("\t{s} ra, {s}, 0\n", .{ "jalr", std.mem.span(tac.l) }) catch return;
                 }
+            } else if (c_str_cmp(tac.op, "<<")) {
+                if (Emitter.is_reg(std.mem.span(tac.r))) {
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "sllw", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                } else {
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "slliw", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                }
+            } else if (c_str_cmp(tac.op, ">>")) {
+                if (Emitter.is_reg(std.mem.span(tac.r))) {
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "srlw", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                } else {
+                    w.print("\t{s} {s}, {s}, {s}\n", .{ "srliw", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                }
             } else if (c_str_cmp(tac.op, "dbg")) {
                 w.print("\t.loc 1 {s}\n", .{std.mem.span(tac.r)}) catch return;
             }
