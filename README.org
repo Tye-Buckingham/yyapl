@@ -4,21 +4,23 @@
 
 *** yyapl
 
-#+BEGIN_SRC bash
-  make clean; make yyapl
-  ./yyapl --in ./benchmark/small/small.yyapl --target <riscv|amd64> --compile
+#+BEGIN_SRC sh
+    make clean;
+    make yyapl
+    ./yyapl --in ./benchmark/small/small.yyapl --target <riscv|amd64> --compile
 
-  as ./out/small.s -o debug.o; ld debug.o -o debug; ./debug
-  # or
-  riscv64-unknown-elf-as ./out/small.s -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
+    as ./out/small.s -o debug.o; ld debug.o -o debug; ./debug
+    # or
+    riscv64-unknown-elf-as ./out/small.s -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
 #+END_SRC
 
 
 Much more limited assembler support.
 #+BEGIN_SRC sh
-  make clean; make yyapl
-  ./yyapl --in ./benchmark/assem/assem.yyapl --target amd64
-  ./out/assem.e
+    make clean;
+    make yyapl
+    ./yyapl --in ./benchmark/assem/assem.yyapl --target amd64
+    ./out/assem.e
 #+END_SRC
 
 
@@ -26,16 +28,18 @@ Much more limited assembler support.
 
     Builds project with unity and runs tests within <root>/test/
 #+BEGIN_SRC sh
-  make clean; make test_runner;
+    make clean;
+    make test_runner;
 #+END_SRC
 
 *** Benchmark Runner
 
     Build remains the same as default but will call <root>/benchmark/run.sh.
 
-    Compiles the examples with <root>/benchmark/, runs them and checks for an expected exit code listed in <root>/benchmark/tests.sh
+    Compiles the examples in <root>/benchmark/, runs them and checks for an expected exit code listed in <root>/benchmark/tests.sh
 #+BEGIN_SRC sh
-  make clean; make [BACKEND=amd64|riscv] [PROFILIER=gprof|callgrind] SANITIZER=[asan|valgrind] benchmark_runner;
+    make clean;
+    make [BACKEND=amd64|riscv] [PROFILIER=gprof|callgrind] SANITIZER=[asan|valgrind] benchmark_runner;
 #+END_SRC
 
 
