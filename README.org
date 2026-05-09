@@ -43,6 +43,66 @@ Much more limited assembler support.
 #+END_SRC
 
 
+** Dependencies
+
+| Dependency | Purpose                        |
+|------------+--------------------------------|
+| gcc-14     | C compiler                     |
+| flex       | Lexer generator                |
+| bison      | Parser generator               |
+| rustc      | ARM backend + objdump library  |
+| zig        | RISC-V backend                 |
+| binutils   | =as= / =ld= for AMD64 output   |
+
+   Optional:
+
+| Dependency                  | Purpose                       |
+|-----------------------------+-------------------------------|
+| riscv64-unknown-elf-as / ld | Assemble RISC-V output        |
+| qemu-riscv64                | Run RISC-V binaries           |
+| valgrind                    | Memory checking (test runner) |
+| lcov / gcov-14              | Coverage (test runner)        |
+
+** Setup
+
+*** Bash (setup.sh)
+
+    Installs all dependencies and builds yyapl. Requires =curl=, =sudo=, and =make=.
+
+#+BEGIN_SRC sh
+    chmod +x setup.sh
+    ./setup.sh
+#+END_SRC
+
+*** Task (Taskfile.yml)
+
+    Requires [[https://taskfile.dev/installation/][Task]] to be installed.
+
+#+BEGIN_SRC sh
+    task          # install deps and build
+    task apt      # system packages only
+    task rust     # rust toolchain only
+    task zig      # zig compiler only
+    task riscv    # (optional) RISC-V toolchain + QEMU
+    task build    # build yyapl only
+#+END_SRC
+
+*** NixOS (flake.nix)
+
+#+BEGIN_SRC sh
+    nix build                  # build the package
+    ./result/bin/yyapl --in ./benchmark/small/small.yyapl --target amd64 --compile
+
+    nix develop                # drop into a dev shell with all deps available
+#+END_SRC
+
+*** Docker (Dockerfile)
+
+#+BEGIN_SRC sh
+    docker build -t yyapl .
+    docker run --rm yyapl ./yyapl --in ./benchmark/small/small.yyapl --target amd64 --compile
+#+END_SRC
+
 ** Known Issues
    + RISCV uses all regs regardless of convention.
 

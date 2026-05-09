@@ -1,0 +1,51 @@
+# Taskfile.yml — install task runner: https://taskfile.dev/installation/
+version: '3'
+
+vars:
+  ZIG_VERSION: "0.14.0"
+
+tasks:
+  default:
+    desc: Install all dependencies and build
+    cmds:
+      - task: apt
+      - task: rust
+      - task: zig
+      - task: build
+
+  apt:
+    desc: Install system packages
+    cmds:
+      - sudo apt-get update -qq
+      - sudo apt-get install -y gcc-14 flex bison binutils valgrind lcov
+
+  rust:
+    desc: Install Rust toolchain
+    cmds:
+      - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+      - echo 'source "$HOME/.cargo/env"' >> ~/.bashrc
+    status:
+      - command -v rustc
+
+  zig:
+    desc: Install Zig compiler
+    vars:
+      ARCH:
+        sh: uname -m
+    cmds:
+      - curl -L https://ziglang.org/download/{{.ZIG_VERSION}}/zig-linux-{{.ARCH}}-{{.ZIG_VERSION}}.tar.xz | tar -xJ
+      - sudo mv zig-linux-{{.ARCH}}-{{.ZIG_VERSION}} /usr/local/zig
+      - sudo ln -sf /usr/local/zig/zig /usr/local/bin/zig
+    status:
+      - command -v zig
+
+  riscv:
+    desc: "(Optional) RISC-V toolchain and QEMU"
+    cmds:
+      - sudo apt-get install -y gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf qemu-user
+
+  build:
+    desc: Build yyapl
+    cmds:
+      - make clean
+      - make yyapl
