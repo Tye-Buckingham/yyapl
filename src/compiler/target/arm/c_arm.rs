@@ -6,6 +6,8 @@ use std::os::raw::c_char;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
+const TEMP_REGS: [&str; 1] = ["1", "2", "3"];
+
 #[repr(C)]
 struct MemMap {
     sym: *mut c_char,

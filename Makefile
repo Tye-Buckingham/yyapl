@@ -83,12 +83,6 @@ CFLAGS += -I$(RUST_INCLUDE_DIR)
 RUST_TARGET_DIR  := $(SRC_BUILD)
 RUST_ARM_LIB     := $(RUST_TARGET_DIR)/c_arm.a
 
-# c3
-C3_MIPS_DIR    := $(SRC_BUILD)
-C3_MIPS_LIB    := $(C3_MIPS_DIR)/c_mips.a
-C3_INCLUDE_DIR := $(C3_MIPS_DIR)/headers/linux-x64
-CFLAGS += -I$(C3_INCLUDE_DIR)
-
 # zig
 ZIG_RISCV_DIR    := $(SRC_BUILD)
 ZIG_RISCV_LIB    := $(ZIG_RISCV_DIR)/c_riscv.a
@@ -137,7 +131,7 @@ $(TEST_TARGET): LDFLAGS += -lgcov
 
 # Add unity.o to test runner
 $(TEST_TARGET): $(TEST_MOCKS) $(TEST_MODULES) $(MODULE_OBJS) $(TEST_OBJS) \
-		$(C3_MIPS_LIB) $(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
+		$(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
 	$(MAKE) clean_gen
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 	@echo Running tests...
@@ -173,9 +167,6 @@ $(RUST_OBJDUMP_LIB):
 $(RUST_ARM_LIB):
 	rustc --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
 
-$(C3_MIPS_LIB):
-	c3c static-lib ./src/compiler/target/mips/c_mips.c3 --output-dir $(C3_MIPS_DIR)
-
 $(ZIG_RISCV_LIB):
 	zig build-obj ./src/compiler/target/riscv/c_riscv.zig \
 		$(ZIG_H) -femit-h=$(ZIG_RISCV_HEADER) -femit-bin=$(ZIG_RISCV_LIB) \
@@ -184,7 +175,7 @@ $(ZIG_RISCV_LIB):
 # Link main program
 $(TARGET): $(OBJS) $(GEN_OBJS) $(MAIN_OBJ) $(UTILS_OBJS) \
            $(COMPILER_OBJS) $(ASSEMBLER_OBJS) $(LINKER_OBJS) $(LOADER_OBJS) \
-           $(RUST_OBJDUMP_LIB) $(C3_MIPS_LIB) $(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
+           $(RUST_OBJDUMP_LIB) $(RUST_ARM_LIB) $(ZIG_RISCV_LIB)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(RUST_LDFLAGS)
 
 $(BENCH_TARGET): $(TARGET)

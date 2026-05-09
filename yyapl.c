@@ -84,9 +84,6 @@ static void parse_args(int argc, char **argv)
 				else if (strcmp(argv[i], "arm") == 0) {
 					TARGET = ARM;
 				}
-				else if (strcmp(argv[i], "mips") == 0) {
-					TARGET = MIPS;
-				}
 				else {
 					fprintf(stderr, "unknown --target %s", argv[i]);
 					exit(1);

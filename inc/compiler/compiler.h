@@ -4,7 +4,6 @@
 #define AMD64 1
 #define RISCV 2
 #define ARM   3
-#define MIPS  4
 
 struct tac_func;
 
