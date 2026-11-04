@@ -2,7 +2,8 @@
 version: '3'
 
 vars:
-  ZIG_VERSION: "0.14.0"
+  ZIG_VERSION: "0.17.0"
+  UNITY_VERSION: "2.6.1"
 
 tasks:
   default:
@@ -11,6 +12,7 @@ tasks:
       - task: apt
       - task: rust
       - task: zig
+      - task: unity
       - task: build
 
   apt:
@@ -33,11 +35,20 @@ tasks:
       ARCH:
         sh: uname -m
     cmds:
-      - curl -L https://ziglang.org/download/{{.ZIG_VERSION}}/zig-linux-{{.ARCH}}-{{.ZIG_VERSION}}.tar.xz | tar -xJ
-      - sudo mv zig-linux-{{.ARCH}}-{{.ZIG_VERSION}} /usr/local/zig
+      - curl -L https://ziglang.org/download/{{.ZIG_VERSION}}/zig-{{.ARCH}}-linux-{{.ZIG_VERSION}}.tar.xz | tar -xJ
+      - sudo rm -rf /usr/local/zig
+      - sudo mv zig-{{.ARCH}}-linux-{{.ZIG_VERSION}} /usr/local/zig
       - sudo ln -sf /usr/local/zig/zig /usr/local/bin/zig
     status:
-      - command -v zig
+      - '[ "$(zig version 2>/dev/null)" = "{{.ZIG_VERSION}}" ]'
+
+  unity:
+    desc: Install Unity test framework into test/unity
+    cmds:
+      - mkdir -p test/unity
+      - curl -L https://github.com/ThrowTheSwitch/Unity/archive/refs/tags/v{{.UNITY_VERSION}}.tar.gz | tar -xz --strip-components=2 -C test/unity Unity-{{.UNITY_VERSION}}/src
+    status:
+      - test -f test/unity/unity.c
 
   riscv:
     desc: "(Optional) RISC-V toolchain and QEMU"

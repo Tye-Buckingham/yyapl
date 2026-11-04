@@ -1,5 +1,8 @@
 # Compiler and tools
+ifeq ($(origin CC),default)
 CC      := gcc-14
+endif
+GCOV    ?= /usr/bin/gcov-14
 LEX     := flex
 YACC    := bison
 H_DIRS  := $(shell find inc -type f -name '*.h' -exec dirname {} \; | sort -u)
@@ -88,6 +91,7 @@ ZIG_RISCV_DIR    := $(SRC_BUILD)
 ZIG_RISCV_LIB    := $(ZIG_RISCV_DIR)/c_riscv.a
 ZIG_RISCV_HEADER := $(ZIG_RISCV_DIR)/c_riscv.h
 ZIG_INCLUDE_DIR := $(ZIG_RISCV_DIR)
+ZIG_TAC_BINDINGS := $(ZIG_RISCV_DIR)/tac_c.zig
 CFLAGS += -I$(ZIG_INCLUDE_DIR)
 
 # Terms header
@@ -112,11 +116,12 @@ OBJS        := $(SRC_OBJS) $(GEN_OBJS)
 BENCHMARKS  := $(shell find $(BENCH_DIR) -name '*.yyapl')
 
 # Tests
-UNITY_SRC    := test/unity/unity.c
+UNITY_DIR    ?= test/unity
+UNITY_SRC    := $(UNITY_DIR)/unity.c
 TEST_MODULES := $(SRC_OBJS) $(UTILS_OBJS) $(COMPILER_OBJS) $(ASSEMBLER_OBJS) $(LINKER_OBJS) $(LOADER_OBJS)
 TEST_MOCKS   := build/mock.o
 TEST_OBJS    := build/unit.o build/t_type_checker.o build/t_hash_table.o build/unity.o
-UNIT_FLAGS   := -DUNIT_TEST -Itest/unity -Itest/mock
+UNIT_FLAGS   := -DUNIT_TEST -I$(UNITY_DIR) -Itest/mock
 
 # Targets
 TARGET        := yyapl
@@ -126,7 +131,7 @@ BENCH_TARGET  := benchmark_runner
 # Default rule
 all: $(COMPILER_BIN) $(ASSEMBLER_BIN) $(LINKER_BIN) $(LOADER_BIN) $(TARGET) $(TEST_TARGET)
 
-$(TEST_TARGET): CFLAGS += -fprofile-arcs -ftest-coverage -DUNIT_TEST -Itest/unity -Itest
+$(TEST_TARGET): CFLAGS += -fprofile-arcs -ftest-coverage -DUNIT_TEST -I$(UNITY_DIR) -Itest
 $(TEST_TARGET): LDFLAGS += -lgcov
 
 # Add unity.o to test runner
@@ -136,8 +141,8 @@ $(TEST_TARGET): $(TEST_MOCKS) $(TEST_MODULES) $(MODULE_OBJS) $(TEST_OBJS) \
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 	@echo Running tests...
 	@valgrind --leak-check=full --track-origins=yes ./$(TEST_TARGET)
-	@lcov --gcov-tool /usr/bin/gcov-14 --capture --directory . --output-file coverage.info
-	@lcov --gcov-tool /usr/bin/gcov-14 --remove coverage.info 'test/*'  --output-file coverage_filtered.info
+	@lcov --gcov-tool $(GCOV) --capture --directory . --output-file coverage.info
+	@lcov --gcov-tool $(GCOV) --remove coverage.info 'test/*'  --output-file coverage_filtered.info
 	@genhtml coverage_filtered.info --output-directory ./coverage_report
 
 # Compile Unity itself
@@ -167,10 +172,14 @@ $(RUST_OBJDUMP_LIB):
 $(RUST_ARM_LIB):
 	rustc --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
 
-$(ZIG_RISCV_LIB):
-	zig build-obj ./src/compiler/target/riscv/c_riscv.zig \
+$(ZIG_TAC_BINDINGS): inc/compiler/intermediate/tac.h | $(SRC_BUILD)
+	zig translate-c -lc $(ZIG_H) inc/compiler/intermediate/tac.h > $@
+
+$(ZIG_RISCV_LIB): $(ZIG_TAC_BINDINGS)
+	zig build-obj \
 		$(ZIG_H) -femit-h=$(ZIG_RISCV_HEADER) -femit-bin=$(ZIG_RISCV_LIB) \
-		-lc -static -target native-native -fno-strip -O Debug
+		-lc -static -target native-native -fno-strip -O Debug \
+		--dep c -Mroot=./src/compiler/target/riscv/c_riscv.zig -Mc=$(ZIG_TAC_BINDINGS)
 
 # Link main program
 $(TARGET): $(OBJS) $(GEN_OBJS) $(MAIN_OBJ) $(UTILS_OBJS) \
@@ -240,7 +249,7 @@ clean:
 	rm -rf $(BUILD_DIR) $(SRC_BUILD) \
 	       $(SRC_BUILD)/lex.comp.c $(SRC_BUILD)/comp.tab.c $(SRC_BUILD)/comp.tab.h \
 	       $(SRC_BUILD)/lex.amd64.c $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h \
-	       $(TARGET) $(TEST_TARGET) $(ZIG_RISCV_LIB) $(ZIG_RISCV_HEADER) \
+	       $(TARGET) $(TEST_TARGET) $(ZIG_RISCV_LIB) $(ZIG_RISCV_HEADER) $(ZIG_TAC_BINDINGS) \
 	       $(OBJS) $(TEST_OBJS)
 	cd $(RUST_OBJDUMP_DIR) && cargo clean
 clean_gen:

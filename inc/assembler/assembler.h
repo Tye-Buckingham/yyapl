@@ -26,7 +26,7 @@ struct assembler {
 	int (*parse) (void);
 	struct instruction* (*complete_instruction)
 		(char* mnemonic,
-		 const struct operand* op_list,
+		 struct operand* op_list,
 		 uint64_t* LC);
 };
 

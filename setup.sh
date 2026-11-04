@@ -2,7 +2,8 @@
 # setup.sh
 set -e
 
-ZIG_VERSION="0.14.0"
+ZIG_VERSION="0.17.0"
+UNITY_VERSION="2.6.1"
 
 die() { echo "ERROR: $1" >&2; exit 1; }
 
@@ -23,14 +24,24 @@ else
 fi
 
 echo "==> Installing Zig $ZIG_VERSION"
-if ! command -v zig >/dev/null 2>&1; then
+if [ "$(zig version 2>/dev/null)" != "$ZIG_VERSION" ]; then
     ARCH=$(uname -m)
-    curl -L "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-${ARCH}-${ZIG_VERSION}.tar.xz" \
+    curl -L "https://ziglang.org/download/${ZIG_VERSION}/zig-${ARCH}-linux-${ZIG_VERSION}.tar.xz" \
         | tar -xJ
-    sudo mv "zig-linux-${ARCH}-${ZIG_VERSION}" /usr/local/zig
+    sudo rm -rf /usr/local/zig
+    sudo mv "zig-${ARCH}-linux-${ZIG_VERSION}" /usr/local/zig
     sudo ln -sf /usr/local/zig/zig /usr/local/bin/zig
 else
-    echo "   zig already installed, skipping"
+    echo "   zig $ZIG_VERSION already installed, skipping"
+fi
+
+echo "==> Installing Unity $UNITY_VERSION into test/unity"
+if [ ! -f test/unity/unity.c ]; then
+    mkdir -p test/unity
+    curl -L "https://github.com/ThrowTheSwitch/Unity/archive/refs/tags/v${UNITY_VERSION}.tar.gz" \
+        | tar -xz --strip-components=2 -C test/unity "Unity-${UNITY_VERSION}/src"
+else
+    echo "   test/unity already present, skipping"
 fi
 
 # Uncomment for RISC-V target support:

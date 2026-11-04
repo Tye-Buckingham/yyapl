@@ -1,6 +1,7 @@
 #include "l_elf.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "instruction.h"
@@ -11,10 +12,6 @@
 #define BASE_ADDR   0x400000UL
 #define EHDR_SIZE   sizeof(Elf64_Ehdr)
 #define PHDR_SIZE   sizeof(Elf64_Phdr)
-#define TEXT_OFFSET (EHDR_SIZE + PHDR_SIZE)
-//#define ENTRY       (BASE_ADDR + TEXT_OFFSET)
-size_t text_vma = BASE_ADDR + 0x1000;  // or whatever you aligned .text to
-#define ENTRY text_vma
 
 static uint32_t adjust_location(uint32_t location, size_t rel_offset, size_t segment_base)
 {
@@ -25,7 +22,7 @@ static void fixup_elf(struct object* obj, size_t text_offset, size_t data_offset
 {
 	struct sym* s = NULL;
 	uint32_t location = 0;
-	for (int i = 0; i < obj->num_reloc; i++) {
+	for (size_t i = 0; i < obj->num_reloc; i++) {
 		s = find_sym(obj, obj->reloc[i].entry.name);
 		if (!s) {
 			printf("SYM NOT FOUND %s\n", obj->reloc[i].entry.name);
@@ -38,10 +35,13 @@ static void fixup_elf(struct object* obj, size_t text_offset, size_t data_offset
 			location = adjust_location(data_offset + s->location, obj->reloc[i].offset, text_offset);
 			break;
 		case TEXT:
-			location = adjust_location(data_offset + s->location, obj->reloc[i].offset, text_offset);
+			location = adjust_location(text_offset + s->location, obj->reloc[i].offset, text_offset);
 			break;
+		case RODATA:
+			fprintf(stderr, "linker: .rodata symbols are not supported (%s)\n", s->entry.name);
+			exit(1);
 		}
-		switch (obj->reloc[i].type) {
+		switch (obj->reloc[i].section) {
 		case DATA:
 			memcpy(&obj->data[obj->reloc[i].offset],
 			       &location, sizeof(location));
@@ -50,6 +50,8 @@ static void fixup_elf(struct object* obj, size_t text_offset, size_t data_offset
 			memcpy(&obj->text[obj->reloc[i].offset],
 			       &location, sizeof(location));
 			break;
+		case RODATA:
+			break; // rejected when the relocation is read in linker.c
 		}
 	}
 	return;
@@ -80,7 +82,7 @@ int emit_elf(struct object* obj, char* out)
 		.e_type      = ET_EXEC,
 		.e_machine   = EM_X86_64,
 		.e_version   = EV_CURRENT,
-		.e_entry     = ENTRY,
+		.e_entry     = text_vma,
 		.e_phoff     = EHDR_SIZE,
 		.e_shoff     = shdr_offset,
 		.e_flags     = 0,
@@ -103,9 +105,6 @@ int emit_elf(struct object* obj, char* out)
 	phdr[0].p_memsz  = obj->text_sz;
 	phdr[0].p_align  = 0x1000;
 
-	size_t data_file_offset = EHDR_SIZE + 2*PHDR_SIZE + obj->text_sz;
-	size_t data_vaddr       = (BASE_ADDR + 0x1000) & ~0xfffUL; // align to next page
-
 	phdr[1].p_type   = PT_LOAD;
 	phdr[1].p_flags  = PF_R | PF_W;
 	phdr[1].p_offset = data_offset;
@@ -122,7 +121,7 @@ int emit_elf(struct object* obj, char* out)
 	shdr[1].sh_name      = 1;
 	shdr[1].sh_type      = SHT_PROGBITS;
 	shdr[1].sh_flags     = SHF_ALLOC | SHF_EXECINSTR;
-	shdr[1].sh_addr      = BASE_ADDR + text_offset;
+	shdr[1].sh_addr      = text_vma;
 	shdr[1].sh_offset    = text_offset;
 	shdr[1].sh_size      = obj->text_sz;
 	shdr[1].sh_addralign = 16;
@@ -130,7 +129,7 @@ int emit_elf(struct object* obj, char* out)
 	shdr[2].sh_name      = 7;
 	shdr[2].sh_type      = SHT_PROGBITS;
 	shdr[2].sh_flags     = SHF_ALLOC | SHF_WRITE;
-	shdr[2].sh_addr      = BASE_ADDR + data_offset;
+	shdr[2].sh_addr      = data_vma;
 	shdr[2].sh_offset    = data_offset;
 	shdr[2].sh_size      = obj->data_sz;
 	shdr[2].sh_addralign = 8;

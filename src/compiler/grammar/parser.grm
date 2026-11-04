@@ -589,7 +589,7 @@ id_list:        id_access array_index
 		}
 	| 	id_list COMMA id_access array_index
                 {
-		    $$ = ID_List($1, $3, 0);
+		    $$ = ID_List($1, $3, $4);
 		}
         ;
 and:		AND

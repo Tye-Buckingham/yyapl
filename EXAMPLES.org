@@ -1,0 +1,319 @@
+#+TITLE: YYAPL Examples
+#+STARTUP: showall
+
+Full programs for everything below are in =benchmark/=. Their expected exit
+codes are listed in =benchmark/tests.sh=.
+
+* Running an example
+
+Every program starts at =_start=; its return value becomes the process exit code.
+
+#+BEGIN_SRC sh
+    ./yyapl --in ./benchmark/small/small.yyapl --target amd64 --compile
+    as ./out/small.s -o debug.o; ld debug.o -o debug; ./debug; echo $?
+#+END_SRC
+
+* Basics
+
+** Comments
+
+=%>= comments out the rest of the line. There are no block comments.
+
+#+BEGIN_SRC yyapl
+    a <- (0x11); %> 17
+#+END_SRC
+
+** Literals
+
+| Kind       | Example      | Notes                                       |
+|------------+--------------+---------------------------------------------|
+| int        | =10=         |                                             |
+| real       | =1.1=, =5.0= | needs digits on both sides of the =.=       |
+| byte (hex) | =0x10=       |                                             |
+| byte (bin) | =b00000011=  | 1 to 8 binary digits                        |
+| string     | ="..."=      | parsed, but not usable yet (no string type) |
+
+** Types
+
+=int=, =byte=, =real=, =void=, =fn(...) -> T= (function), =record <name>=, plus
+fixed-size arrays such as =byte[2]=.
+
+** Expressions are always parenthesised
+
+Every expression is written as =(x)= and always produces a value. That holds
+even for a single value. Wrapping an expression twice (=((a + b))=) is an
+error.
+
+#+BEGIN_SRC yyapl
+    a <- (10);
+    a <- (a + b);
+    return (a);
+#+END_SRC
+
+** Assignment
+
+Assignment uses =<-=, and can be chained:
+
+#+BEGIN_SRC yyapl
+    w <- c <- (2.0);
+#+END_SRC
+
+or given several targets, which all get the same value:
+
+#+BEGIN_SRC yyapl
+    a, b <- (1);
+#+END_SRC
+
+* Operators
+
+=+ - * / << >>=
+
+Inside one =( )=, the parser currently gives each operator its own
+precedence level, lowest to highest =+=, =-=, =/=, =*=, =<<=, =>>=. That
+doesn't match the usual rules (for example =(a / b * c)= is read as
+=a / (b * c)=), so bracket every sub-expression explicitly:
+
+#+BEGIN_SRC yyapl
+    d <- ((a * b) / c);
+    e <- (a - (b + c));
+    u <- (u << 0x1);
+#+END_SRC
+
+=int= division drops the remainder.
+
+** Reals
+
+There's no implicit conversion between types. Use =real2int= to turn a =real= into an =int=.
+
+#+BEGIN_SRC yyapl
+    real d;
+    d <- (10.0);
+    return real2int(d);
+#+END_SRC
+
+* Control flow
+
+** Conditions
+
+A condition is an expression or comparison followed by a block. Every block
+has to end with a =return=, and needs at least one statement before it.
+
+#+BEGIN_SRC yyapl
+    ( b ) {
+        a <- (10);
+        return (a);
+    }
+#+END_SRC
+
+A plain expression counts as true when it's non-zero.
+
+Comparisons are =(x) == (y)= and =(x) != (y)=, and the whole comparison is
+wrapped in parentheses too:
+
+#+BEGIN_SRC yyapl
+    ((a) == (b)) {
+        c <- (1);
+        return (c);
+    }
+    ((a) != (b)) {
+        c <- (2);
+        return (c);
+    }
+#+END_SRC
+
+** Error handling (not implemented yet)
+
+=||= and =&&= blocks can follow a condition's block. A =||= block runs if the
+block before it set =errno=, and an =&&= block runs if it didn't. The grammar
+accepts them, but nothing sets =errno= yet.
+
+#+BEGIN_SRC yyapl
+    ( a ) {
+        c <- (1);
+        return (c);
+    } || {              %> runs if errno was set
+        c <- (2);
+        return (c);
+    } && {              %> runs if errno wasn't set
+        c <- (3);
+        return (c);
+    }
+#+END_SRC
+
+There's no loop construct yet.
+
+** Anonymous blocks
+
+A block can be used as a value. It works like an anonymous function that runs
+straight away, and its =return= gives the value.
+
+#+BEGIN_SRC yyapl
+    a <- {
+        b <- (3);
+        return (b);
+    };
+#+END_SRC
+
+** Exit
+
+=exit(x)= ends the program immediately with code =x=, from any function.
+
+#+BEGIN_SRC yyapl
+    exit(e);
+#+END_SRC
+
+* Functions
+
+** Definition
+
+There are two ways to write a definition. These two are identical:
+
+#+BEGIN_SRC yyapl
+int add(a: int, b: int)
+{
+    int c;
+    c <- (a + b);
+    return (c);
+}
+
+(a: int, b: int) -> add -> int
+{
+    int c;
+    c <- (a + b);
+    return (c);
+}
+#+END_SRC
+
+Both work for =_start= as well: =int _start(void)= or =(void) -> _start -> int=.
+
+** Calls
+
+Arguments to a call can be expressions or other calls:
+
+#+BEGIN_SRC yyapl
+    return add((a + 1), (b + 10));
+    return add(add(a, a), add(b, b));
+#+END_SRC
+
+** Return forms
+
+#+BEGIN_SRC yyapl
+    return (a + b);   %> expression
+    return dp;        %> variable
+    return f(x);      %> call
+    return;           %> void
+#+END_SRC
+
+** Function values
+
+A variable of type =fn(...) -> T= can hold a function and be called like one.
+
+#+BEGIN_SRC yyapl
+    fn(int) -> int f;
+    f <- (add_ten);
+    ret <- f(ret);
+#+END_SRC
+
+** Lambdas
+
+#+BEGIN_SRC yyapl
+    fn(int) -> int f;
+    f <- (b: int) -> int {
+        b <- (b + 3);
+        return (b);
+    };
+#+END_SRC
+
+** Passing functions
+
+#+BEGIN_SRC yyapl
+int apply(f: fn(int) -> int)
+{
+    int b;
+    b <- (10);
+    return f(b);
+}
+#+END_SRC
+
+* Arrays
+
+#+BEGIN_SRC yyapl
+    byte[2] a;
+    a[0] <- (0x11);
+    a[(1 + 0)] <- (0x01);
+#+END_SRC
+
+An index can be an integer literal (=a[0]=) or an expression (=a[(1 + 0)]=).
+
+Arrays are passed by pointer, so changes made inside a function are seen by
+the caller. Use =copy= (below) to avoid that.
+
+** Copying
+
+=copy(x)= duplicates an array. A =copy= parameter gets its own copy, so
+changes inside the function don't touch the caller's array.
+
+#+BEGIN_SRC yyapl
+    b <- copy(a);
+
+byte first(b: copy byte[2])
+{
+    b[0] <- (0x10);    %> caller's array unchanged
+    return (b[1]);
+}
+#+END_SRC
+
+* Records
+
+#+BEGIN_SRC yyapl
+recorddef [
+    int b,
+    int[4] e,
+    fn(int) -> int f
+] new_type;
+
+    record new_type a;
+    a.b <- (10);
+    a.e[3] <- (3);
+    a.f <- (i: int) -> int {
+        i <- (i + 11);
+        return (i);
+    };
+#+END_SRC
+
+* Globals and includes
+
+Variables declared outside any function are globals.
+
+=include name;= reads =name.int= from the directories passed with
+=--interface_dirs dir1,dir2=.
+
+#+BEGIN_SRC yyapl
+%> include.int contains:  int external;
+include include;
+
+    external <- (10);
+#+END_SRC
+
+#+BEGIN_SRC sh
+    ./yyapl --in ./benchmark/include/include.yyapl --interface_dirs ./benchmark/include --compile --target amd64
+#+END_SRC
+
+* Threads (not in the benchmark suite yet)
+
+=async f();= starts =f= on a new thread. =await;= waits for every thread the
+current function has started (up to 16). The =shared= modifier marks variables
+used across threads. This currently needs extra libraries to link (see
+=tests.sh=).
+
+#+BEGIN_SRC yyapl
+    async func();
+    await;
+#+END_SRC
+
+* Known gaps (from comments in the benchmarks)
+
+- =a[(0)]= fails in some positions (=array=).
+- =d / e= is broken for reals (=real_compound_exp_all=).
+- =x <- (2) { ... }=, i.e. assigning a condition, is broken (=test=).
+- Calling =_start= recursively, or calling with mixed int/real arguments, is broken (=test=).

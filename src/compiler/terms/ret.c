@@ -100,6 +100,8 @@ void ret_free(struct ret* r)
 	case RET_CALL:
 		call_free(r->u.call);
 		break;
+	case RET_NULL:
+		break;
 	}
 	free(r);
 }

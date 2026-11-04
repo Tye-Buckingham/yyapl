@@ -1,6 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 source ./benchmark/tests.sh
+
+RISCV_PREFIX="${RISCV_PREFIX:-riscv64-unknown-elf-}"
 
 retcode=0
 
@@ -49,7 +51,7 @@ for dir in "${!benchmarks[@]}"; do
     if [[ "$3" == "amd64" ]]; then
 	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
     elif [[ "$3" == "riscv" ]]; then
-	riscv64-unknown-elf-as "./out/$base.s" -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
+	${RISCV_PREFIX}as "./out/$base.s" -o ./debug.o; ${RISCV_PREFIX}ld ./debug.o -o ./debug; qemu-riscv64 ./debug
     fi
     retcode=$?
     expected=${benchmarks[$base]}
@@ -98,7 +100,7 @@ for dir in "${!benchmarks[@]}"; do
     if [[ "$3" == "amd64" ]]; then
 	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
     elif [[ "$3" == "riscv" ]]; then
-	riscv64-unknown-elf-as "./out/$base.s" -o ./debug.o; riscv64-unknown-elf-ld ./debug.o -o ./debug; qemu-riscv64 ./debug
+	${RISCV_PREFIX}as "./out/$base.s" -o ./debug.o; ${RISCV_PREFIX}ld ./debug.o -o ./debug; qemu-riscv64 ./debug
     fi
     retcode=$?
     expected=${benchmarks[$base]}

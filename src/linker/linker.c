@@ -72,6 +72,17 @@ static void append_syms(struct object* obj, size_t sym_sz, FILE* fp)
 		read += sizeof(uint16_t) + strlen(s->entry.name);
 		read += fread(&s->section, 1, sizeof(s->section), fp);
 		read += fread(&s->location, 1, sizeof(s->location), fp);
+		switch (s->section) {
+		case TEXT:
+			s->location += obj->text_sz;
+			break;
+		case DATA:
+			s->location += obj->data_sz;
+			break;
+		case RODATA:
+			fprintf(stderr, "linker: .rodata symbols are not supported (%s)\n", s->entry.name);
+			exit(1);
+		}
 
 		// stops adding extra at the end
 		if (read < sym_sz) {
@@ -117,6 +128,9 @@ static void append_reloc(struct object* obj, size_t reloc_sz, FILE* fp)
 		case DATA:
 			ri->offset += obj->data_sz;
 			break;
+		case RODATA:
+			fprintf(stderr, "linker: relocations in .rodata are not supported (%s)\n", ri->entry.name);
+			exit(1);
 		}
 		read += fread(&ri->type, 1, sizeof(ri->type), fp);
 

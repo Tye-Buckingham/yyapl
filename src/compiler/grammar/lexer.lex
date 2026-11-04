@@ -179,22 +179,34 @@ b[01]{1,8} {
 	[a-zA-Z][_a-zA-Z0-9]*; {
 		char err[256];
 		comptext[strlen(comptext) - 1] = '\0';
-		char path[1024];
+		char path[1024] = { 0 };
+		int found = 0;
 		for(int i = 0; i < interface_dir_count; i++) {
 			snprintf(path, sizeof(path), "%s/%s.int", interface_dirs[i], comptext);
 			if (access(path, F_OK) == 0) {
+				found = 1;
 				break;
 			}
 		}
-		compin = fopen(path, "r");
+		compin = found ? fopen(path, "r") : NULL;
 
 		if (!compin) {
-			snprintf(
-				err,
-				sizeof(err),
-				"Error: file %s could not be found",
-				comptext);
+			if (interface_dir_count == 0) {
+				snprintf(
+					err,
+					sizeof(err),
+					"Error: cannot include %s, no --interface_dirs given",
+					comptext);
+			}
+			else {
+				snprintf(
+					err,
+					sizeof(err),
+					"Error: file %s.int could not be found in --interface_dirs",
+					comptext);
+			}
 			comperror(err);
+			exit(1);
 		}
 		fname = strdup(path);
 		push_fname(comptext);

@@ -27,6 +27,10 @@
           # gcc14Stdenv exposes gcc14 as plain `gcc` in PATH.
           makeFlags = [ "CC=gcc" ];
 
+          # The Makefile builds with -O0 for debugging; _FORTIFY_SOURCE
+          # (added by Nix hardening) needs optimisation and warns otherwise.
+          hardeningDisable = [ "fortify" ];
+
           preBuild = ''
             # --- objdump staticlib ---
             # No external cargo deps, build directly with rustc.
@@ -77,6 +81,8 @@ HEADER
         devShells.default = pkgs.gcc14Stdenv.mkDerivation {
           name = "yyapl-dev";
 
+          hardeningDisable = [ "fortify" ];
+
           nativeBuildInputs = with pkgs; [
             flex
             bison
@@ -92,6 +98,9 @@ HEADER
           ];
 
           shellHook = ''
+            export GCOV=${pkgs.gcc14Stdenv.cc.cc}/bin/gcov
+            export UNITY_DIR=${pkgs.unity-test.src}/src
+            export RISCV_PREFIX=${pkgs.pkgsCross.riscv64-embedded.stdenv.targetPlatform.config}-
             export ZIG_GLOBAL_CACHE_DIR="$PWD/.zig-cache"
             mkdir -p .zig-cache out
             echo "yyapl dev shell ready"

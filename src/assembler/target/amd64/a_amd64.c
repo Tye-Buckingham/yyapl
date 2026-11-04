@@ -27,12 +27,36 @@ static struct instruction instruction_table[] = {
 static const size_t instruction_table_count =
 	sizeof(instruction_table) / sizeof(instruction_table[0]);
 
-static uint8_t prefixes(uint8_t bytes[3], struct instruction* in)
+#define REX_B 0x1
+#define REX_X 0x2
+#define REX_R 0x4
+
+static uint8_t is_legacy_prefix(uint8_t p)
 {
-	for(uint8_t i = 0; i < in->prefix_count; i++) {
-		bytes[i] = in->prefixes[i];
+	return p == 0x66 || p == 0x67 || p == 0xF0 || p == 0xF2 || p == 0xF3;
+}
+
+/* REX must directly precede the opcode (after legacy prefixes, before 0x0F) */
+static uint8_t prefixes(uint8_t* bytes, struct instruction* in, uint8_t rex)
+{
+	uint8_t len = 0;
+	uint8_t rex_done = !rex;
+	for (uint8_t i = 0; i < in->prefix_count; i++) {
+		uint8_t p = in->prefixes[i];
+		if ((p & 0xF0) == 0x40) {
+			p |= rex;
+			rex_done = 1;
+		}
+		else if (!rex_done && !is_legacy_prefix(p)) {
+			bytes[len++] = 0x40 | rex;
+			rex_done = 1;
+		}
+		bytes[len++] = p;
 	}
-	return in->prefix_count;
+	if (!rex_done) {
+		bytes[len++] = 0x40 | rex;
+	}
+	return len;
 }
 
 static uint8_t opcode(uint8_t bytes[1], struct instruction* in)
@@ -103,58 +127,48 @@ static uint8_t imm(uint8_t* bytes, struct imm_info* imm, enum operand_type type)
 	case OP_TYPE_IMM_64:
 		return imm64(bytes, (uint64_t)imm->val);
 
+	default:
+		break;
 	}
     return 0;
 }
 
-static uint8_t sib(uint8_t* byte, struct mem_info* mem)
+static uint8_t sib(uint8_t* bytes, struct mem_info* mem)
 {
-	/* [ S (2 bits) | I (3 bits) | B (3 bits) ] */
-	uint8_t s_shift = 6;
-	uint8_t i_shift = 3;
-	uint8_t b_shift = 0;
-	uint8_t s_mask = 0b11000000;
-	uint8_t i_mask = 0b00111000;
-	uint8_t b_mask = 0b00000111;
-
-	if (!mem->scale && !mem->base_reg && !mem->index_reg) {
-		return 0;
+	/* [ scale (2 bits) | index (3 bits) | base (3 bits) ] */
+	uint8_t ss = 0;
+	switch (mem->scale) {
+	case 2: ss = 0b01; break;
+	case 4: ss = 0b10; break;
+	case 8: ss = 0b11; break;
+	default: ss = 0b00; break;
 	}
-
-	if (mem->scale == 1) {
-		*byte = (*byte & ~s_mask) | (0b00 << s_shift);
-	}
-	else if (mem->scale == 2) {
-		*byte = (*byte & ~s_mask) | (0b01 << s_shift);
-	}
-	else if (mem->scale == 4) {
-		*byte = (*byte & ~s_mask) | (0b10 << s_shift);
-	}
-	else if (mem->scale == 8) {
-		*byte = (*byte & ~s_mask) | (0b11 << s_shift);
-	}
-
-	if (mem->base_reg) {
-		*byte = (*byte & ~i_mask) | (mem->base_reg << i_shift);
-	}
-	if (mem->index_reg) {
-		*byte = (*byte & ~b_mask) | (mem->index_reg << b_shift);
-	}
-
+	// index 100 = no index, base 101 with mod 00 = disp32 and no base
+	uint8_t index = mem->index_reg == MEM_NO_REG ? 0b100 : (mem->index_reg & 7);
+	uint8_t base = mem->base_reg == MEM_NO_REG ? 0b101 : (mem->base_reg & 7);
+	bytes[0] = (ss << 6) | (index << 3) | base;
 	return 1;
 }
 
-static uint8_t mem_rm(struct mem_info* mem)
+static uint8_t mem_rex(struct mem_info* mem)
 {
-	if (!mem->base_reg) {
-		return 0b101;
+	uint8_t rex = 0;
+	if (mem->index_reg != MEM_NO_REG && (mem->index_reg & 8)) {
+		rex |= REX_X;
 	}
-	return mem->base_reg & 0x7;
+	if (mem->base_reg != MEM_NO_REG && (mem->base_reg & 8)) {
+		rex |= REX_B;
+	}
+	return rex;
 }
 
 static uint8_t mem_mod(struct mem_info* mem)
 {
-	if (!mem->disp) {
+	if (mem->base_reg == MEM_NO_REG) {
+		return 0b00;
+	}
+	// rbp/r13 have no mod 00 form, they need an explicit disp8 of 0
+	if (!mem->disp && (mem->base_reg & 7) != 0b101) {
 		return 0b00;
 	}
 	else if (mem->disp >= -128 && mem->disp <= 127) {
@@ -176,76 +190,107 @@ static void update_reloc_offset(struct mem_info* mi, uint8_t offset)
 	return;
 }
 
-static uint8_t handle_disp(uint8_t mod, uint8_t rm_field, uint8_t* bytes, int32_t disp)
+/* ModRM (+ SIB) + displacement for a memory operand */
+static uint8_t encode_mem(uint8_t* bytes, uint64_t LC, uint8_t reg_field, struct mem_info* mem)
 {
 	uint8_t len = 0;
-	if (mod == 0 && rm_field == 5) {
-		len = imm32(bytes, disp);
+	reg_field &= 7;
+
+	// no base and no index: RIP-relative, [ 00 | reg | 101 ] disp32
+	if (mem->base_reg == MEM_NO_REG && mem->index_reg == MEM_NO_REG) {
+		bytes[len++] = (0b00 << 6) | (reg_field << 3) | 0b101;
+		update_reloc_offset(mem, LC+len);
+		len += imm32(&bytes[len], mem->disp);
+		return len;
 	}
-	else if (mod == 1) {
-		bytes[0] = (int8_t)disp;
-		len = 1;
+
+	uint8_t mod = mem_mod(mem);
+	// rm 100 means a SIB byte follows; rsp/r12 as base can only be encoded this way
+	uint8_t need_sib = mem->index_reg != MEM_NO_REG
+		|| mem->base_reg == MEM_NO_REG
+		|| (mem->base_reg & 7) == 0b100;
+	uint8_t rm_field = need_sib ? 0b100 : (mem->base_reg & 7);
+
+	bytes[len++] = (mod << 6) | (reg_field << 3) | rm_field;
+	if (need_sib) {
+		len += sib(&bytes[len], mem);
 	}
-	else if (mod == 2) {
-		len = imm32(bytes, disp);
+	// [ address encoded after ]
+	update_reloc_offset(mem, LC+len);
+	if (mod == 0b01) {
+		bytes[len++] = (int8_t)mem->disp;
+	}
+	else if (mod == 0b10 || mem->base_reg == MEM_NO_REG) {
+		len += imm32(&bytes[len], mem->disp);
 	}
 	return len;
+}
+
+static uint8_t reg_rex(struct reg_info* reg, uint8_t bit)
+{
+	return reg->ext ? bit : 0;
+}
+
+/* mirrors the operand forms handled in operands() */
+static uint8_t operands_rex(struct instruction* in)
+{
+	if (in->operand_count != 2) {
+		return 0;
+	}
+	struct operand* dst = in->operands;
+	struct operand* src = in->operands->next;
+	if (dst->type == OP_TYPE_MEM && src->type == OP_TYPE_REG) {
+		return reg_rex(&src->u.reg, REX_R) | mem_rex(&dst->u.mem);
+	}
+	else if (dst->type == OP_TYPE_REG && src->type == OP_TYPE_MEM) {
+		return reg_rex(&dst->u.reg, REX_R) | mem_rex(&src->u.mem);
+	}
+	else if (dst->type == OP_TYPE_REG && src->type == OP_TYPE_REG) {
+		return reg_rex(&src->u.reg, REX_R) | reg_rex(&dst->u.reg, REX_B);
+	}
+	else if (dst->type == OP_TYPE_MEM) {
+		return mem_rex(&dst->u.mem);
+	}
+	else if (dst->type == OP_TYPE_REG) {
+		return reg_rex(&dst->u.reg, REX_B);
+	}
+	return 0;
 }
 
 static uint8_t operands(uint8_t* bytes, uint64_t LC, struct instruction* in)
 {
 	if (in->operand_count == 2) {
-		uint8_t mod = 0;
-		uint8_t reg_field = 0;
-		uint8_t rm_field = 0;
 		uint8_t len = 0;
 		// dest, src
 		if (in->operands->type == OP_TYPE_MEM && in->operands->next->type == OP_TYPE_REG) {
 			struct reg_info* src = &in->operands->next->u.reg;
 			struct mem_info* dst = &in->operands->u.mem;
-			mod = mem_mod(dst);
-			reg_field = src->id;
-			rm_field = mem_rm(dst);
 			// [ m -> r | reg (src) | dst mode ]
-			bytes[len++] = (mod << 6) | (reg_field << 3) | rm_field;
-			// [ address encoded after ]
-			update_reloc_offset(dst, LC+len);
-			len += handle_disp(mod, rm_field, &bytes[len], dst->disp);
-			return len;
+			return encode_mem(bytes, LC, src->id, dst);
 		} else if (in->operands->type == OP_TYPE_REG && in->operands->next->type == OP_TYPE_MEM) {
 			struct mem_info* src = &in->operands->next->u.mem;
 			struct reg_info* dst = &in->operands->u.reg;
-			mod = mem_mod(src);
-			reg_field = dst->id;
-			rm_field = mem_rm(src);
-			bytes[len++] = (mod << 6) | (reg_field << 3) | rm_field;
-			update_reloc_offset(src, LC+len);
-			len += handle_disp(mod, rm_field, &bytes[len], src->disp);
-			return len;
+			return encode_mem(bytes, LC, dst->id, src);
 		}
 		else if (in->operands->type == OP_TYPE_REG && in->operands->next->type == OP_TYPE_REG) {
 			struct reg_info* dst = &in->operands->u.reg;
 			struct reg_info* src = &in->operands->next->u.reg;
 			// both dst and src encoded in mod/rm
-			*bytes = (3 << 6) | (src->id << 3) | dst->id;
+			*bytes = (3 << 6) | ((src->id & 7) << 3) | (dst->id & 7);
 			return 1;
 		}
 		else if (in->operands->type == OP_TYPE_MEM) {
 			struct mem_info* dst = &in->operands->u.mem;
 			struct operand* src = in->operands->next;
-			mod = mem_mod(dst);
-			rm_field = mem_rm(dst);
 			// dest offset then imm
-			bytes[len++] = (mod << 6) | (0 << 3) | rm_field;
-			update_reloc_offset(dst, LC+len);
-			len += handle_disp(mod, rm_field, &bytes[len], dst->disp);
+			len += encode_mem(bytes, LC, 0, dst);
 			len += imm(&bytes[len], &src->u.imm, src->type);
 			return len;
 		}
 		else if (in->operands->type == OP_TYPE_REG) {
 			struct reg_info* dst = &in->operands->u.reg;
 			struct operand* src = in->operands->next;
-			bytes[len++] = (3 << 6) | (0 << 3) | dst->id;
+			bytes[len++] = (3 << 6) | (0 << 3) | (dst->id & 7);
 			// dest reg then imm
 			len += imm(&bytes[len], &src->u.imm, src->type);
 			return len;
@@ -281,7 +326,7 @@ static void assemble_instruction(struct instruction* in, uint64_t* LC)
 {
 	struct assembled* out = &in->assembled;
 	amend_operand_imm(in);
-	out->length += prefixes(&out->bytes[out->length], in);
+	out->length += prefixes(&out->bytes[out->length], in, operands_rex(in));
 	out->length += opcode(&out->bytes[out->length], in);
 	out->length += modrm(&out->bytes[out->length], in);
 	out->length += operands(&out->bytes[out->length], *LC+out->length, in);
@@ -292,7 +337,7 @@ static void assemble_instruction(struct instruction* in, uint64_t* LC)
 
 struct instruction* amd64_get_complete_instruction(
 	char* mnemonic,
-	const struct operand* op_list,
+	struct operand* op_list,
 	uint64_t* LC)
 {
 	struct instruction temp = { mnemonic, {0}, 0, 0, 0, {0}, 0, NULL, {{0}, 0}, NULL };

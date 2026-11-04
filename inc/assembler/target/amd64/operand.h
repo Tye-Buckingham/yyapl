@@ -37,9 +37,12 @@ struct reg_info {
 	uint8_t ext;
 };
 
+/* base_reg/index_reg hold the full 4-bit register number (id | ext << 3) */
+#define MEM_NO_REG 0xFF
+
 struct mem_info {
-	uint8_t base_reg;
-	uint8_t index_reg;
+	uint8_t base_reg;  // MEM_NO_REG for none or %rip
+	uint8_t index_reg; // MEM_NO_REG for none
 	int32_t disp;
 	uint8_t scale;
 	struct reloc_info* reloc;

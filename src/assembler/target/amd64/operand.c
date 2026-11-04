@@ -99,15 +99,18 @@ struct operand* make_mem_operand(char* base, char* index, struct mem_info* disp,
 		op->u.mem.disp = (int32_t)disp->disp;
 	}
 	op->u.mem.scale = (uint8_t)scale;
-	op->u.mem.base_reg = 0;
-	op->u.mem.index_reg = 0;
+	op->u.mem.base_reg = MEM_NO_REG;
+	op->u.mem.index_reg = MEM_NO_REG;
 	if (base) {
 		struct reg_info* base_info = get_reg(base);
-		op->u.mem.base_reg = base_info->id & base_info->ext;
+		// %rip stays MEM_NO_REG, encoded as RIP-relative
+		if (base_info->cls != REGCLASS_RIP) {
+			op->u.mem.base_reg = (base_info->id & 7) | (base_info->ext << 3);
+		}
 	}
 	if (index) {
 		struct reg_info* index_info = get_reg(index);
-		op->u.mem.index_reg = index_info->id & index_info->ext;
+		op->u.mem.index_reg = (index_info->id & 7) | (index_info->ext << 3);
 	}
 	op->u.mem.reloc = 0;
 	if (disp && disp->reloc) {

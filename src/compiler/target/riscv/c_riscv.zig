@@ -1,8 +1,7 @@
 const std = @import("std");
 
-const c = @cImport({
-    @cInclude("tac.h");
-});
+// generated from tac.h by `zig translate-c` (see Makefile), @cImport was removed in zig 0.17
+const c = @import("c");
 
 // TODO: use calling conventions, currently uses all regs (except scratch) the same
 const temp_regs = [_][]const u8{ "x7", "x28", "x29", "x30", "x31" };
@@ -311,9 +310,9 @@ const Emitter = struct {
     fn get_post_scratch_save(allocator: std.mem.Allocator, orig_lhs: []const u8, scratch_lhs: []const u8) !*c.struct_tac {
         const mv: *c.struct_tac = c.Tac();
 
-        mv.op = try allocator.dupeZ(u8, "=");
-        mv.l = try allocator.dupeZ(u8, orig_lhs);
-        mv.r = try allocator.dupeZ(u8, scratch_lhs);
+        mv.op = try allocator.dupeSentinel(u8, "=", 0);
+        mv.l = try allocator.dupeSentinel(u8, orig_lhs, 0);
+        mv.r = try allocator.dupeSentinel(u8, scratch_lhs, 0);
 
         return mv;
     }
@@ -322,19 +321,19 @@ const Emitter = struct {
         const mv: *c.struct_tac = c.Tac();
         const scr_reg = try Emitter.get_matching_scratch(allocator, std.mem.span(t.r), side);
         defer allocator.free(scr_reg);
-        mv.op = try allocator.dupeZ(u8, "=");
-        mv.l = try allocator.dupeZ(u8, scr_reg);
+        mv.op = try allocator.dupeSentinel(u8, "=", 0);
+        mv.l = try allocator.dupeSentinel(u8, scr_reg, 0);
 
         switch (side) {
             HS.R => {
-                mv.r = try allocator.dupeZ(u8, std.mem.span(t.r));
+                mv.r = try allocator.dupeSentinel(u8, std.mem.span(t.r), 0);
                 std.c.free(t.r);
-                t.r = try allocator.dupeZ(u8, std.mem.span(mv.l));
+                t.r = try allocator.dupeSentinel(u8, std.mem.span(mv.l), 0);
             },
             HS.L => {
-                mv.r = try allocator.dupeZ(u8, std.mem.span(t.l));
+                mv.r = try allocator.dupeSentinel(u8, std.mem.span(t.l), 0);
                 std.c.free(t.l);
-                t.l = try allocator.dupeZ(u8, std.mem.span(mv.l));
+                t.l = try allocator.dupeSentinel(u8, std.mem.span(mv.l), 0);
             },
             else => {
                 return error.InvalidArgument;
@@ -561,7 +560,7 @@ const Emitter = struct {
                     new_l = try self.convert_reg(c_alloc, std.mem.span(tac.l), global);
                 }
                 std.c.free(tac.l);
-                tac.l = try c_alloc.dupeZ(u8, new_l);
+                tac.l = try c_alloc.dupeSentinel(u8, new_l, 0);
 
                 var new_r = try self.convert_reg(c_alloc, std.mem.span(tac.r), lowest);
                 if (c_str_cmp(tac.r, new_r)) {
@@ -569,7 +568,7 @@ const Emitter = struct {
                     new_r = try self.convert_reg(c_alloc, std.mem.span(tac.r), global);
                 }
                 std.c.free(tac.r);
-                tac.r = try c_alloc.dupeZ(u8, new_r);
+                tac.r = try c_alloc.dupeSentinel(u8, new_r, 0);
 
                 c_alloc.free(new_l);
                 c_alloc.free(new_r);
@@ -591,23 +590,23 @@ const Emitter = struct {
                 // handles spills
                 if (std.mem.indexOf(u8, std.mem.span(current.l), "%spill")) |_| {
                     const spill: *c.struct_spill = try allocator.create(c.struct_spill);
-                    spill.spill = try allocator.dupeZ(u8, std.mem.span(current.l)[1..]);
+                    spill.spill = try allocator.dupeSentinel(u8, std.mem.span(current.l)[1..], 0);
                     spill.pos = -1;
                     spill.next = null;
                     c.stack_append_spill(tf, spill, "(sp)");
                     std.c.free(current.l);
-                    current.l = try allocator.dupeZ(u8, std.mem.span(spill.spill));
+                    current.l = try allocator.dupeSentinel(u8, std.mem.span(spill.spill), 0);
                     c.spill_free(spill);
                 }
 
                 if (std.mem.indexOf(u8, std.mem.span(current.r), "%spill")) |_| {
                     const spill: *c.struct_spill = try allocator.create(c.struct_spill);
-                    spill.spill = try allocator.dupeZ(u8, std.mem.span(current.r)[1..]);
+                    spill.spill = try allocator.dupeSentinel(u8, std.mem.span(current.r)[1..], 0);
                     spill.pos = -1;
                     spill.next = null;
                     c.stack_append_spill(tf, spill, "(sp)");
                     std.c.free(current.r);
-                    current.r = try allocator.dupeZ(u8, std.mem.span(spill.spill));
+                    current.r = try allocator.dupeSentinel(u8, std.mem.span(spill.spill), 0);
                     c.spill_free(spill);
                 }
                 var mvs: u8 = 0;
@@ -706,7 +705,7 @@ const Emitter = struct {
 
             const temp = try std.fmt.allocPrint(allocator, "{s}({s})", .{ bis.o, scratch });
             std.c.free(t.r);
-            t.r = try allocator.dupeZ(u8, temp);
+            t.r = try allocator.dupeSentinel(u8, temp, 0);
             allocator.free(temp);
         }
 
@@ -725,7 +724,7 @@ const Emitter = struct {
 
             const temp = try std.fmt.allocPrint(allocator, "{s}({s})", .{ bis.o, scratch });
             std.c.free(t.l);
-            t.l = try allocator.dupeZ(u8, temp);
+            t.l = try allocator.dupeSentinel(u8, temp, 0);
             allocator.free(temp);
         }
     }
