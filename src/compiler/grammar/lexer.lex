@@ -85,7 +85,7 @@ static void append_to_str(char c)
 %x INCL
 %%
 
-%>.*\n              {adjust(); continue;}
+%>.*                {adjust(); continue;}
 \t                  {adjust(); continue;}
 " "	            {adjust(); continue;}
 \n	            {adjust(); EM_newline(complineno); continue;}
