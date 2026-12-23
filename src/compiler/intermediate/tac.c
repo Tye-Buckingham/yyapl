@@ -135,13 +135,13 @@ void release_reg(char* type)
 {
 	if (strcmp(type, "real") == 0) {
 		if (--cur_fp_reg < 0) {
-			perror("NEGATIVE GEN REG");
+			fprintf(stderr, "NEGATIVE GEN REG\n");
 			cur_fp_reg = 0;
 			return;
 		}
 	}
 	if (--cur_reg < 0) {
-		perror("NEGATIVE GEN REG");
+		fprintf(stderr, "NEGATIVE GEN REG\n");
 		cur_reg = 0;
 	}
 
@@ -255,7 +255,7 @@ void tac_add(struct tac* t)
 	}
 
 	if (head == t) {
-		perror("LOOP!\n");
+		fprintf(stderr, "LOOP!\n");
 		exit(1);
 	}
 
@@ -300,7 +300,7 @@ void spill_free(struct spill* s)
 	return;
 }
 
-void stack_append_spill(struct tac_func* tf, struct spill* s, const char* sp)
+void stack_add_spill(struct tac_func* tf, struct spill* s, const char* sp, enum spill_kind kind)
 {
 
 	if (is_interface)
@@ -310,64 +310,39 @@ void stack_append_spill(struct tac_func* tf, struct spill* s, const char* sp)
 	struct tac* tac = Tac();
 
 	tac_printf(&tac->l, "%s_%s", tf->name, s->spill);
-	// add to stack if not already there
 
 	tf->mp = mm_add_mem_map(tf->mp, s->spill, tac->l);
 	tac_printf(&s->spill, "%s%s", tac->l, sp);
 
-	tac->op = strdup("1");
 	tac->r = strdup("int");
-
 	tac->next = NULL;
-	t = tf->stack->declares;
-	while (t->next) {
-		if (strcmp(tac->l, t->l) == 0) {
-			tac_free(tac);
-			return;
-		}
-		t = t->next;
-	}
-	if (strcmp(tac->l, t->l) == 0) {
-		tac_free(tac);
-		return;
-	}
-	t->next = tac;
 
-	return;
-}
-
-void stack_prepend_spill(struct tac_func* tf, struct spill* s, const char* sp)
-{
-
-	if (is_interface)
-		return;
-
-	struct tac* t;
-	struct tac* tac = Tac();
-
-	tac_printf(&tac->l, "%s_%s", tf->name, s->spill);
 	// add to stack if not already there
-
-	tf->mp = mm_add_mem_map(tf->mp, s->spill, tac->l);
-	tac_printf(&s->spill, "%s%s", tac->l, sp);
-
-	tac->op = strdup("-1");
-	tac->r = strdup("int");
-
-	tac->next = NULL;
-	t = tf->stack->declares;
-	while (t->next) {
+	for (t = tf->stack->declares; t; t = t->next) {
 		if (strcmp(tac->l, t->l) == 0) {
 			tac_free(tac);
 			return;
 		}
-		t = t->next;
 	}
-	if (strcmp(tac->l, t->l) == 0) {
-		tac_free(tac);
-		return;
+
+	switch (kind) {
+	case SPILL_ARG:
+		// pushed by the caller, above our frame
+		tac->op = strdup("-1");
+		tac->next = tf->stack->declares;
+		tf->stack->declares = tac;
+		break;
+	case SPILL_TEMP:
+		// spilled once we run out of registers
+		tac->op = strdup("1");
+		if (!tf->stack->declares) {
+			tf->stack->declares = tac;
+			break;
+		}
+		for (t = tf->stack->declares; t->next; t = t->next);
+		t->next = tac;
+		break;
 	}
-	t->next = tac;
 
 	return;
 }

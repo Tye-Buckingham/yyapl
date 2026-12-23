@@ -595,7 +595,7 @@ const Emitter = struct {
                     spill.spill = try allocator.dupeSentinel(u8, std.mem.span(current.l)[1..], 0);
                     spill.pos = -1;
                     spill.next = null;
-                    c.stack_append_spill(tf, spill, "(sp)");
+                    c.stack_add_spill(tf, spill, "(sp)", c.SPILL_TEMP);
                     std.c.free(current.l);
                     current.l = try allocator.dupeSentinel(u8, std.mem.span(spill.spill), 0);
                     c.spill_free(spill);
@@ -606,7 +606,7 @@ const Emitter = struct {
                     spill.spill = try allocator.dupeSentinel(u8, std.mem.span(current.r)[1..], 0);
                     spill.pos = -1;
                     spill.next = null;
-                    c.stack_append_spill(tf, spill, "(sp)");
+                    c.stack_add_spill(tf, spill, "(sp)", c.SPILL_TEMP);
                     std.c.free(current.r);
                     current.r = try allocator.dupeSentinel(u8, std.mem.span(spill.spill), 0);
                     c.spill_free(spill);
