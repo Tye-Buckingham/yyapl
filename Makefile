@@ -169,8 +169,14 @@ $(LOADER_BIN): $(LOADER_OBJS)
 $(RUST_OBJDUMP_LIB):
 	cd $(RUST_OBJDUMP_DIR) && cargo build --release
 
-$(RUST_ARM_LIB):
-	rustc --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
+RUST_ARM_SRCS := $(wildcard ./src/compiler/target/arm/*.rs)
+
+$(RUST_ARM_LIB): $(RUST_ARM_SRCS)
+	rustc --edition 2024 --crate-type staticlib ./src/compiler/target/arm/c_arm.rs -O -o $(RUST_ARM_LIB)
+
+test_arm: $(RUST_ARM_SRCS) | $(SRC_BUILD)
+	rustc --edition 2024 --test ./src/compiler/target/arm/c_arm.rs -o $(SRC_BUILD)/c_arm_test
+	$(SRC_BUILD)/c_arm_test
 
 $(ZIG_TAC_BINDINGS): inc/compiler/intermediate/tac.h | $(SRC_BUILD)
 	zig translate-c -lc $(ZIG_H) inc/compiler/intermediate/tac.h > $@
@@ -256,4 +262,4 @@ clean_gen:
 	rm -f $(SRC_BUILD)/comp.tab.c $(SRC_BUILD)/comp.tab.h $(SRC_BUILD)/comp.tab.o $(SRC_BUILD)/comp.output
 	rm -f $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h $(SRC_BUILD)/amd64.tab.o $(SRC_BUILD)/amd64.output
 
-.PHONY: all clean
+.PHONY: all clean test_arm
