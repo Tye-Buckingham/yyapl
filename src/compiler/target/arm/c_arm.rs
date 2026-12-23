@@ -1,78 +1,86 @@
-use std::ffi::CStr;
-use std::fs::File;
+mod emit;
+mod ffi;
+mod ir;
+
+use std::fmt;
+use std::io;
 use std::os::raw::c_char;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::panic::{self, AssertUnwindSafe};
 
-#[allow(dead_code)]
-const TEMP_REGS: [&str; 3] = ["1", "2", "3"];
-
-#[repr(C)]
-struct MemMap {
-    sym: *mut c_char,
-    mem: *mut c_char,
-    next: *mut MemMap,
+/// Return codes for C. `repr(i32)` makes this an `int` on the C side,
+/// with exactly these values (see `c_arm.h`).
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Ok = 0,
+    EmitFailed = 1,
+    BadInput = -1,
+    Panic = -2,
 }
 
-#[repr(C)]
-struct MemLoc {
-    mapped_sym: *mut c_char,
-    mem_loc: *mut c_char,
-    next: *mut MemLoc,
+/// Everything that can go wrong in `arm_emit`, as one type.
+#[derive(Debug)]
+enum ArmError {
+    Input(ffi::FfiError),
+    Emit(io::Error),
+    Panic,
 }
 
-#[repr(C)]
-struct Tac {
-    l: *mut c_char,
-    op: *mut c_char,
-    r: *mut c_char,
-    next: *mut Tac,
+impl ArmError {
+    fn status(&self) -> Status {
+        match self {
+            ArmError::Input(_) => Status::BadInput,
+            ArmError::Emit(_) => Status::EmitFailed,
+            ArmError::Panic => Status::Panic,
+        }
+    }
 }
 
-#[repr(C)]
-struct TacStack {
-    declares: *mut Tac,
+impl fmt::Display for ArmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ArmError::Input(e) => write!(f, "bad input from C: {e}"),
+            ArmError::Emit(e) => write!(f, "{e}"),
+            ArmError::Panic => write!(f, "internal error (panic)"),
+        }
+    }
 }
 
-#[repr(C)]
-pub struct TacFunc {
-    name: *mut c_char,
-    stack: *mut TacStack,
-    stms: *mut Tac,
-    mp: *mut MemMap,
-    ml: *mut MemLoc,
-    next: *mut TacFunc,
-}
-
-#[allow(dead_code)]
-struct Object<'a> {
-    funcs: *mut TacFunc,
-    path: &'a Path,
-    fp: File,
+fn try_emit(fname: *const c_char, tf: *const ffi::TacFunc) -> Result<(), ArmError> {
+    panic::catch_unwind(AssertUnwindSafe(|| unsafe {
+        ffi::with_compile_unit(fname, tf, emit::run)
+    }))
+    .map_err(|_| ArmError::Panic)? // did it panic?
+    .map_err(ArmError::Input)? // was the C data valid?
+    .map_err(ArmError::Emit) // did writing the output work?
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn arm_emit(fname: *const c_char, tf: *mut TacFunc) -> i32 {
-    if fname.is_null() {
-        return -1;
+pub extern "C" fn arm_emit(fname: *const c_char, tf: *const ffi::TacFunc) -> Status {
+    match try_emit(fname, tf) {
+        Ok(()) => Status::Ok,
+        Err(e) => {
+            eprintln!("arm_emit: {e}");
+            e.status()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr::null;
+
+    #[test]
+    fn null_fname_is_bad_input() {
+        assert_eq!(arm_emit(null(), null()), Status::BadInput);
     }
 
-    let cstr = unsafe { CStr::from_ptr(fname) };
-    let bytes = cstr.to_bytes();
-    let os_str = std::ffi::OsStr::from_bytes(bytes);
-    let path = Path::new(os_str);
-    let fp = match File::open(path) {
-        Ok(file) => file,
-        Err(error) => {
-            println!("Error opening file {}:\n{error}", path.display());
-            return 1;
-        }
-    };
-    let obj: Object = Object {
-        funcs: tf,
-        path: path,
-        fp: fp,
-    };
-    println!("Compiling to {}", obj.path.display());
-    0
+    #[test]
+    fn status_values_match_c_header() {
+        assert_eq!(Status::Ok as i32, 0);
+        assert_eq!(Status::EmitFailed as i32, 1);
+        assert_eq!(Status::BadInput as i32, -1);
+        assert_eq!(Status::Panic as i32, -2);
+    }
 }
