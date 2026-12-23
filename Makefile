@@ -140,7 +140,7 @@ $(TEST_TARGET): $(TEST_MOCKS) $(TEST_MODULES) $(MODULE_OBJS) $(TEST_OBJS) \
 	$(MAKE) clean_gen
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 	@echo Running tests...
-	@valgrind --leak-check=full --track-origins=yes ./$(TEST_TARGET)
+	@valgrind --leak-check=full --track-origins=yes --error-exitcode=1 ./$(TEST_TARGET)
 	@lcov --gcov-tool $(GCOV) --capture --directory . --output-file coverage.info
 	@lcov --gcov-tool $(GCOV) --remove coverage.info 'test/*'  --output-file coverage_filtered.info
 	@genhtml coverage_filtered.info --output-directory ./coverage_report
