@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 source ./benchmark/tests.sh
+source ./benchmark/xfail.sh
 
 RISCV_PREFIX="${RISCV_PREFIX:-riscv64-unknown-elf-}"
 
@@ -11,7 +12,7 @@ echo "$2"  # profiler
 echo "$3"  # target
 
 if [[ "$1" != "none" ]] && [[ "$2" != "none" ]]; then
-    return 1
+    exit 1
 fi
 
 passed=()
@@ -48,6 +49,7 @@ for dir in "${!benchmarks[@]}"; do
         gprof "${cmd[@]}" gmon.out > "./out/${base}_gprof-report.txt"
     fi
 
+    rm -f debug debug.o
     if [[ "$3" == "amd64" ]]; then
 	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
     elif [[ "$3" == "riscv" ]]; then
@@ -97,6 +99,7 @@ for dir in "${!benchmarks[@]}"; do
         gprof "${cmd[@]}" gmon.out > "./out/${base}_gprof-report.txt"
     fi
 
+    rm -f debug debug.o
     if [[ "$3" == "amd64" ]]; then
 	as "./out/$base.s" -o debug.o; ld debug.o -o debug; ./debug
     elif [[ "$3" == "riscv" ]]; then
@@ -108,7 +111,9 @@ for dir in "${!benchmarks[@]}"; do
     if [ "$retcode" -eq "$expected" ]; then
 	opt_passed+=("$base")
     else
-	diffoscope "./out/$base.s.unopt" "./out/$base.s.opt"
+	if command -v diffoscope > /dev/null; then
+	    diffoscope "./out/$base.s.unopt" "./out/$base.s.opt"
+	fi
 	opt_failed+=("$base")
     fi
 done
@@ -154,3 +159,45 @@ echo "OPT: ${#opt_mem[@]}"
 for f in "${opt_mem[@]}"; do
     echo "    * $f"
 done
+
+# === CI status ===
+status=0
+
+target=$3
+
+echo "====================="
+echo "      UNEXPECTED     "
+echo "====================="
+
+# check <mode> <name>... : names are the failures for that mode
+check() {
+    local mode=$1; shift
+    local -A failed_set=()
+    local f key
+    for f in "$@"; do
+	failed_set[$f]=1
+	if [[ -z "${xfail[$target:$mode:$f]}" ]]; then
+	    echo "FAIL  ($mode) $f"
+	    status=1
+	fi
+    done
+    for key in "${!xfail[@]}"; do
+	[[ "$key" == "$target:$mode:"* ]] || continue
+	f=${key#"$target:$mode:"}
+	if [[ -z "${failed_set[$f]}" ]]; then
+	    echo "XPASS ($mode) $f  (remove from benchmark/xfail.sh)"
+	    status=1
+	fi
+    done
+}
+
+check unopt "${failed[@]}"
+check opt "${opt_failed[@]}"
+
+# compiler errors / valgrind reports are never expected
+for f in "${mem[@]}" "${opt_mem[@]}"; do
+    echo "MEM   $f"
+    status=1
+done
+
+exit $status
