@@ -18,7 +18,7 @@ struct stm* Stm(enum stm_rval_type t, void* value)
 {
 	struct stm* a = (struct stm*)malloc(sizeof(struct stm));
 	if (!a) {
-		perror("malloc failed");
+		fprintf(stderr, "malloc failed\n");
 		exit(1);
 	}
 

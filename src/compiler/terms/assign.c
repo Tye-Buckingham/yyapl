@@ -13,7 +13,7 @@ struct assign* Assign(struct id_list* ids, enum assign_rval_type t, void* value)
 {
 	struct assign* a = malloc(sizeof(struct assign));
 	if (!a) {
-		perror("malloc failed");
+		fprintf(stderr, "malloc failed\n");
 		exit(1);
 	}
 

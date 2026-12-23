@@ -34,7 +34,7 @@ char* scope_get_ret_type(struct scope* s)
 	case RET_NULL:
 		return "void";
 	default:
-		perror("Unknown scope type");
+		fprintf(stderr, "Unknown scope type\n");
 		exit(1);
 	}
 }
