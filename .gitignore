@@ -10,6 +10,7 @@
 *.val
 *.gcno
 *.lock
+!flake.lock
 *#*
 y.ouptut
 lex.yy.c
