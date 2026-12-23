@@ -85,7 +85,7 @@ for dir in "${!benchmarks[@]}"; do
         opts=()
     fi
     echo "./benchmark/${dir}/"
-    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}/" --compile --target "$3" > "./out/$base.val"
+    "${cmd[@]}" "${opts[@]}" --in "$file" --interface_dirs "./benchmark/${dir}/" --compile --optimise 1 --target "$3" > "./out/$base.val"
 
     if [[ $? -ne 0 ]]; then
 	opt_mem+=("$base")
