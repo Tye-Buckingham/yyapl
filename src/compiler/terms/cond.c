@@ -17,7 +17,7 @@ struct cond* Cond(enum cond_rval_type t, void* value, struct scope* s)
 {
 	struct cond* a = (struct cond*)malloc(sizeof(struct cond));
 	if (!a) {
-		perror("malloc failed");
+		fprintf(stderr, "malloc failed\n");
 		exit(1);
 	}
 	a->scope = s;

@@ -102,7 +102,7 @@ static void parse_args(int argc, char **argv)
 			}
 			interface_dirs = malloc(count * sizeof(char*));
 			if (!interface_dirs) {
-				perror("malloc");
+				fprintf(stderr, "malloc failed\n");
 				exit(1);
 			}
 			char *token = strtok(list, ",");

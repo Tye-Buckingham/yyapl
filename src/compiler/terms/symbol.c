@@ -20,7 +20,7 @@ struct symbol* Symbol(const char* name, int scope, enum symbol_type type, struct
 {
 	struct symbol* s = (struct symbol*)calloc(1, sizeof(struct symbol));
 	if (!s) {
-		perror("malloc failed");
+		fprintf(stderr, "malloc failed\n");
 		exit(1);
 	}
 
@@ -64,7 +64,7 @@ char* sym_get_ret_type(struct symbol* s)
 		return s->prototype->ret_type;
 	}
 	else {
-		perror("non function symbol won't have return type");
+		fprintf(stderr, "non function symbol won't have return type\n");
 		exit(1);
 	}
 

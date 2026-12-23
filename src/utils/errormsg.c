@@ -68,12 +68,12 @@ void EM_error(int pos, int len, int charpos, int lineno, const char *message,...
 		int i = 0;
 		FILE *peek = fopen(fileName, "r");
 		if (!peek) {
-			perror("fopen failed");
+			fprintf(stderr, "fopen failed\n");
 			return;
 		}
 
 		if (fseek(peek, charpos-1, SEEK_SET) != 0) {
-			perror("fseek failed");
+			fprintf(stderr, "fseek failed\n");
 			fclose(peek);
 			return;
 		}

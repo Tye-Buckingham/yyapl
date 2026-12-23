@@ -76,7 +76,7 @@ struct hash_table* ht_resize(struct hash_table* ht, size_t size)
 	free(ht);
 
 	if (!nht) {
-		perror("null ht after resize");
+		fprintf(stderr, "null ht after resize\n");
 		exit(1);
 	}
 
@@ -88,7 +88,7 @@ struct hash_table* ht_add(struct hash_table* ht, struct entry* entry)
 reset:
 	size_t pos = hash(ht, entry->name);
 
-	if (pos >= ht->size) { perror("bad pos"); exit(1); }
+	if (pos >= ht->size) { fprintf(stderr, "bad pos\n"); exit(1); }
 
 	struct link* head = ht->entries[pos];
 
@@ -118,7 +118,7 @@ reset:
 
 	// make new entry
 	struct link* nl = malloc(sizeof *nl);
-	if (!nl) { perror("malloc"); exit(1); }
+	if (!nl) { fprintf(stderr, "malloc failed\n"); exit(1); }
 	nl->next = NULL;
 	nl->entry = entry;
 
@@ -186,7 +186,7 @@ void ht_rm_last(struct hash_table* ht, struct entry* entry)
 	struct link* head = ht->entries[indx];
 
 	if (!ht_exists(ht, entry)) {
-		perror("deleting entry that doesn't exist");
+		fprintf(stderr, "deleting entry that doesn't exist\n");
 		exit(1);
 	}
 
@@ -218,7 +218,7 @@ void ht_del_last(struct hash_table* ht, struct entry* entry)
 	struct link* head = ht->entries[indx];
 
 	if (!ht_exists(ht, entry)) {
-		perror("deleting entry that doesn't exist");
+		fprintf(stderr, "deleting entry that doesn't exist\n");
 		return;
 	}
 
