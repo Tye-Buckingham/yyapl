@@ -842,7 +842,7 @@ static void backpatch(struct tac_func* tf, struct tac_func* global)
 			spill->spill = strdup(&curr->r[1]);
 			spill->pos = -1;
 			spill->next = NULL;
-			stack_append_spill(tf, spill, "(%rbp)");
+			stack_add_spill(tf, spill, "(%rbp)", SPILL_TEMP);
 			free(curr->r);
 			curr->r = strdup(spill->spill);
 			spill_free(spill);
@@ -852,7 +852,7 @@ static void backpatch(struct tac_func* tf, struct tac_func* global)
 			spill->spill = strdup(&curr->l[1]);
 			spill->pos = -1;
 			spill->next = NULL;
-			stack_append_spill(tf, spill, "(%rbp)");
+			stack_add_spill(tf, spill, "(%rbp)", SPILL_TEMP);
 			free(curr->l);
 			curr->l = strdup(spill->spill);
 			spill_free(spill);
@@ -864,7 +864,7 @@ static void backpatch(struct tac_func* tf, struct tac_func* global)
 			spill->spill = strdup(&curr->l[1]);
 			spill->pos = -1;
 			spill->next = NULL;
-			stack_prepend_spill(tf, spill, "(%rbp)");
+			stack_add_spill(tf, spill, "(%rbp)", SPILL_ARG);
 			free(curr->l);
 			curr->l = strdup(spill->spill);
 			spill_free(spill);
@@ -874,7 +874,7 @@ static void backpatch(struct tac_func* tf, struct tac_func* global)
 			spill->spill = strdup(&curr->r[1]);
 			spill->pos = -1;
 			spill->next = NULL;
-			stack_prepend_spill(tf, spill, "(%rbp)");
+			stack_add_spill(tf, spill, "(%rbp)", SPILL_ARG);
 			free(curr->r);
 			curr->r = strdup(spill->spill);
 			spill_free(spill);

@@ -15,6 +15,11 @@ struct spill {
 	struct spill* next;
 };
 
+enum spill_kind {
+	SPILL_TEMP,
+	SPILL_ARG
+};
+
 struct tac {
 	char* l;
 	char* op;
@@ -58,8 +63,7 @@ void stack_init_symbol(struct symbol* s, uint64_t value);
 void stack_remove_symbol(struct symbol* s);
 void stack_insert_symbol(struct tac_func* tf, struct symbol* s);
 void stack_insert_record(struct tac_func* tf, struct record* r, struct symbol* id);
-void stack_append_spill(struct tac_func* tf, struct spill* s, const char* sp);
-void stack_prepend_spill(struct tac_func* tf, struct spill* s, const char* sp);
+void stack_add_spill(struct tac_func* tf, struct spill* s, const char* sp, enum spill_kind kind);
 void spill_free(struct spill* s);
 void tac_emit(void);
 void tac_free(struct tac* t);
