@@ -1,4 +1,4 @@
-%option debug
+/* %option debug */
 %option prefix="comp"
 %option yylineno
 %{
