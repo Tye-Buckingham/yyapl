@@ -85,7 +85,7 @@ static int amd64wrap(void)
 %[a-z0-9]+          {adjust(); amd64lval.reg = strdup(amd64text); return AMD64_REG; }
 [_a-z0-9][\._a-z0-9]+\:         {adjust(); amd64lval.label = strdup(amd64text); return AMD64_LABEL; }
 \$[0-9]+            {adjust(); amd64lval.num = atoi(&amd64text[1]); return AMD64_IMM; }
-[-+]?[0-9]+.[0-9]+  {adjust(); amd64lval.num = atof(amd64text); return AMD64_FP; }
+[-+]?[0-9]+\.[0-9]+  {adjust(); amd64lval.num = atof(amd64text); return AMD64_FP; }
 [-+]?[0-9]+         {adjust(); amd64lval.num = atoi(amd64text); return AMD64_NUM; }
 \"                  {adjust(); str.size=0; str.buf=(int8_t*)calloc(1, sizeof(int8_t)); BEGIN(STR);}
 \.[_a-z0-9]+        {adjust(); amd64lval.id = strdup(amd64text); return AMD64_SEC_ID; }

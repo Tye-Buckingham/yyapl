@@ -441,6 +441,9 @@ static int is_mem_to_mem_restricted(struct tac* t)
 	else if (strstr(t->op, "je")) {
 		return 0;
 	}
+	else if (strcmp(t->op, "jmp") == 0) {
+		return 0;
+	}
 	else if (strstr(t->op, "L")) {
 		return 0;
 	}
@@ -726,6 +729,8 @@ static void convert_regs(struct tac** tp, struct tac_func* lowest, struct tac_fu
 	}
 	else if (strcmp(t->op, "jne") == 0) {
 	}
+	else if (strcmp(t->op, "jmp") == 0) {
+	}
 	// builtins will be ignored here
 	else if ((strcmp(t->l, "__exit__") == 0) ||
 		 (strcmp(t->l, "__real2int__") == 0)) {
@@ -973,6 +978,9 @@ static void emit_tacs(struct tac* t, struct tac_stack* ts)
 	}
 	else if (strcmp(t->op, "jne") == 0) {
 		fprintf(obj_fp, "\tjne %s\n", t->l);
+	}
+	else if (strcmp(t->op, "jmp") == 0) {
+		fprintf(obj_fp, "\tjmp %s\n", t->l);
 	}
 	else if (strcmp(t->op, "=") == 0) {
 		fprintf(obj_fp, "\t%s%s %s, %s\n", "mov",

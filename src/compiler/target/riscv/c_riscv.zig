@@ -262,6 +262,7 @@ const Emitter = struct {
             "calli",
             "je",
             "jne",
+            "jmp",
             "[jne]",
             "[je]",
             "[==]",
@@ -538,7 +539,8 @@ const Emitter = struct {
     fn convert_regs(self: *Emitter, tp: *?*c.struct_tac, lowest: *c.struct_tac_func, global: ?*c.struct_tac_func) !void {
         const ignore_op = [_][]const u8{
             "dbg", "rep", "add_stack", "sub_stack",
-            "L",   "je",  "jne",       "__exit__",
+            "L",   "je",  "jne",       "jmp",
+            "__exit__",
         };
         const ignore_l = [_][]const u8{ "__exit__", "__real2int__" };
         if (tp.*) |tac| {
@@ -814,6 +816,17 @@ const Emitter = struct {
         }
     }
 
+    // for instructions without an immediate form
+    fn emit_reg_op(op: []const u8, tac: *c.struct_tac, w: *std.Io.Writer) !void {
+        const l = std.mem.span(tac.l);
+        var r: []const u8 = std.mem.span(tac.r);
+        if (Emitter.is_imm(r)) {
+            try w.print("\tli x6, {s}\n", .{r});
+            r = "x6";
+        }
+        try w.print("\t{s} {s}, {s}, {s}\n", .{ op, l, l, r });
+    }
+
     fn emit_tacs(self: *Emitter, t: ?*c.struct_tac, ts: ?*c.struct_tac_stack, w: *std.Io.Writer) !void {
         const allocator = std.heap.c_allocator;
         if (t) |tac| {
@@ -856,6 +869,8 @@ const Emitter = struct {
                 // TODO: above
             } else if (c_str_cmp(tac.op, "L")) {
                 w.print("\n{s}\n", .{std.mem.span(tac.l)}) catch return;
+            } else if (c_str_cmp(tac.op, "jmp")) {
+                w.print("\t{s} {s}\n", .{ "j", std.mem.span(tac.l) }) catch return;
             } else if (c_str_cmp(tac.op, "+")) {
                 if (Emitter.is_imm(std.mem.span(tac.r))) {
                     w.print("\t{s} {s}, {s}, {s}\n", .{ "addi", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
@@ -863,20 +878,11 @@ const Emitter = struct {
                     w.print("\t{s} {s}, {s}, {s}\n", .{ "add", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
                 }
             } else if (c_str_cmp(tac.op, "-")) {
-                if (Emitter.is_imm(std.mem.span(tac.r))) {
-                    const val = std.fmt.parseInt(i64, std.mem.span(tac.r), 10) catch return;
-                    if (val < 0) {
-                        w.print("\t{s} {s}, {s}, {s}\n", .{ "addi", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
-                    } else {
-                        w.print("\t{s} {s}, {s}, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
-                    }
-                } else {
-                    w.print("\t{s} {s}, {s}, {s}\n", .{ "sub", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
-                }
+                try Emitter.emit_reg_op("sub", tac, w);
             } else if (c_str_cmp(tac.op, "*")) {
-                w.print("\t{s} {s}, {s}, {s}\n", .{ "mul", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                try Emitter.emit_reg_op("mul", tac, w);
             } else if (c_str_cmp(tac.op, "/")) {
-                w.print("\t{s} {s}, {s}, {s}\n", .{ "div", std.mem.span(tac.l), std.mem.span(tac.l), std.mem.span(tac.r) }) catch return;
+                try Emitter.emit_reg_op("div", tac, w);
             } else if (c_str_cmp(tac.op, "call")) {
                 if (c_str_cmp(tac.l, "__exit__")) {
                     _ = w.write("\tli a7, 93\n") catch return;

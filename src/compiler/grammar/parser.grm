@@ -26,7 +26,7 @@ extern int compcolumn;
 extern char* yytext;
 int current_scope = 0;
 int label_counter = 0;
-int t_per_func = 0;
+int async_declared = 0;
 
 extern struct hash_table* sym_table;
 extern struct hash_table* rec_table;
@@ -68,6 +68,7 @@ void skip_to_char(char stc)
     struct func* func;
     struct symbol* symbol;
     struct cond* cond;
+    struct loop* loop;
     struct or* or;
     struct and* and;
     struct comp* comp;
@@ -107,6 +108,7 @@ void skip_to_char(char stc)
 %type	<call>          call async
 %type	<scope>         scope
 %type	<cond>          cond
+%type	<loop>          loop
 %type	<func>          func
 %type	<and>		and
 %type	<or>		or
@@ -119,7 +121,7 @@ void skip_to_char(char stc)
 %type	<modified_id>	modified_id
 %type	<modified_param> modified_param
 %type	<array_index>	array_index
-%type	<num>		array_spec id_modifier id_modifiers p_modifier p_modifiers
+%type	<num>		array_spec id_modifier id_modifiers p_modifier p_modifiers loop_start
 %left SEMICOLON
 %left COMMA
 %left PLUS
@@ -134,6 +136,7 @@ void skip_to_char(char stc)
 %destructor { free($$); } <id>
 %destructor { free($$); } <str>
 %destructor { cond_free($$); } <cond>
+%destructor { loop_free($$); } <loop>
 %destructor { stm_free($$); } <stm>
 %destructor { stm_list_free($$); } <stm_list>
 %destructor { exp_free($$); } <exp>
@@ -194,12 +197,16 @@ stm:		assign SEMICOLON
 		}
 	|	func
 		{
-		    t_per_func = 0;
+		    async_declared = 0;
 		    $$ = Stm(STM_RVALUE_FUNC, (void*)$1);
 		}
 	|	cond
 		{
 		    $$ = Stm(STM_RVALUE_COND, (void*)$1);
+		}
+	|	loop
+		{
+		    $$ = Stm(STM_RVALUE_LOOP, (void*)$1);
 		}
 	|       ret SEMICOLON
 		{
@@ -222,8 +229,8 @@ stm:		assign SEMICOLON
 		}
 	|	async SEMICOLON
 		{
-		    if (!t_per_func) {
-			t_per_func = 1;
+		    if (!async_declared) {
+			async_declared = 1;
 			struct declare* ctdis_d = Declare(0, "int", 16);
 			struct symbol* ctids_s = Symbol("_async_ctids", current_scope, SYMBOL_VAR, ctdis_d);
 			stack_add_symbol(ctids_s);
@@ -436,9 +443,14 @@ declare_list:	/* empty */
 		    $$ = Declare_List($1, $3);
 		}
 		;
+
 scope:		LBRACK stm_list ret SEMICOLON RBRACK
 		{
 		    $$ = Scope($2, $3);
+		}
+	|	LBRACK stm_list RBRACK
+		{
+		    $$ = Scope($2, NULL);
 		}
 		;
 exp:
@@ -602,6 +614,17 @@ or:		OR
 		{
 		    $$ = Or();
 		    or_add_tac($$);
+		}
+	;
+loop_start:	MULTIPLY
+		{
+		    $$ = loop_start_add_tac();
+		}
+	;
+loop:		loop_start comp scope
+		{
+		    $$ = Loop(Cond(COND_RVALUE_COMP, $2, $3));
+		    loop_add_tac($$, $1);
 		}
 	;
 cond: 		comp scope

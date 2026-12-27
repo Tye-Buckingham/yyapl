@@ -15,6 +15,7 @@
 #include "func.h"
 #include "id_list.h"
 #include "inner_exp.h"
+#include "loop.h"
 #include "modified_id.h"
 #include "modified_param.h"
 #include "or.h"

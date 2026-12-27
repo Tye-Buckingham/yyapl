@@ -21,6 +21,9 @@ struct scope* Scope(struct stm_list* sl, struct ret* r)
 char* scope_get_ret_type(struct scope* s)
 {
 	struct ret* r = s->ret;
+	if (!r) {
+		return "void";
+	}
 	switch (r->kind) {
 	case RET_EXP:
 		return exp_get_type(r->u.exp);
@@ -38,7 +41,9 @@ char* scope_get_ret_type(struct scope* s)
 
 void scope_free(struct scope* s)
 {
-	ret_free(s->ret);
+	if (s->ret) {
+		ret_free(s->ret);
+	}
 	stm_list_free(s->stm_list);
 	free(s);
 	return;

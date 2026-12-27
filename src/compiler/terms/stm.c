@@ -8,6 +8,7 @@
 #include "ret.h"
 #include "func.h"
 #include "cond.h"
+#include "loop.h"
 #include "call.h"
 #include "record.h"
 #include "hash_table.h"
@@ -35,6 +36,9 @@ struct stm* Stm(enum stm_rval_type t, void* value)
 		break;
         case STM_RVALUE_COND:
 		a->rval.cond = (struct cond*)value;
+		break;
+        case STM_RVALUE_LOOP:
+		a->rval.loop = (struct loop*)value;
 		break;
         case STM_RVALUE_RET:
 		a->rval.ret = (struct ret*)value;
@@ -78,6 +82,9 @@ void stm_free(struct stm* s)
 		break;
         case STM_RVALUE_COND:
 		cond_free(s->rval.cond);
+		break;
+        case STM_RVALUE_LOOP:
+		loop_free(s->rval.loop);
 		break;
         case STM_RVALUE_RET:
 		ret_free(s->rval.ret);
