@@ -31,7 +31,7 @@ struct assign {
 
 
 struct assign* Assign(struct id_list* ids, enum assign_rval_type t, void* value);
-uint8_t validate_assign(struct assign* a, struct hash_table* sym_table, int current_scope);
+uint8_t validate_assign(struct assign* a);
 void assign_add_tac(struct assign* a, int r);
 void assign_free(struct assign* a);
 

@@ -26,6 +26,9 @@ static void link_free(struct link* l)
 	case ENTRY_RECORD:
 		record_free((struct record*)l->entry);
 		break;
+	case ENTRY_OFFSET:
+	case ENTRY_REFERENCE:
+		break;
 	}
 
 	free(l);
@@ -150,7 +153,6 @@ int ht_exists_in_scope(struct hash_table* ht, struct entry* entry, int scope)
 struct entry* get_next(struct hash_table* ht, struct entry* prev)
 {
 	struct link* link = NULL;
-	struct entry* res = NULL;
 	int8_t found = (prev == NULL);
 	for(size_t i = 0; i < ht->size; i++) {
 		link = ht->entries[i];

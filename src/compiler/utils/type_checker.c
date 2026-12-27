@@ -13,24 +13,6 @@
 
 #include "errormsg.h"
 
-static int compare_arg_to_param(struct arg* a, struct param* p)
-{
-	char err[256] = { 0 };
-	char* arg_type = arg_get_type(a);
-	char* param_type = p->base.type;
-	if (strcmp(arg_type, param_type) != 0) {
-		snprintf(
-			err,
-			sizeof(err),
-			"Error: type mistmatch in func call given '%s' but requires '%s'",
-			arg_type,
-			param_type);
-		comperror(err);
-		return 1;
-	}
-	return 0;
-}
-
 static int compare_type_lists(struct type_list* a, struct type_list* b)
 {
 	int i = 1;
@@ -99,8 +81,6 @@ static int compare_type_lists(struct type_list* a, struct type_list* b)
 
 int type_check_call_args(struct arg* arg, struct symbol* s)
 {
-	struct param* param = s->params;
-
 	switch (s->type) {
 	case SYMBOL_FUNC:
 		return compare_type_lists((struct type_list*)arg, (struct type_list*)s->params);
@@ -297,13 +277,11 @@ static int compare_proto_to_func(struct prototype* p, struct func* f)
 
 static int type_check_id_list_func(struct id_list* il, struct func* f)
 {
-	char err[256];
 	int i = 1;
 	const struct id_list* ids = il;
 	struct param* pl = f->symbol->params;
 
 	while (ids) {
-		struct symbol* s = ids->id;
 		if (compare_proto_to_func(ids->id->prototype, f) != 0) {
 			return 1;
 		}

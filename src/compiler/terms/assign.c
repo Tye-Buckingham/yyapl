@@ -44,7 +44,7 @@ struct assign* Assign(struct id_list* ids, enum assign_rval_type t, void* value)
 	return a;
 }
 
-uint8_t validate_assign(struct assign* a, struct hash_table* sym_table, int current_scope)
+uint8_t validate_assign(struct assign* a)
 {
 	char err[256];
 

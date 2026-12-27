@@ -183,7 +183,7 @@ stm_list:  	stm
 		;
 stm:		assign SEMICOLON
 		{
-		    if (validate_assign($1, sym_table, current_scope) != 0) {
+		    if (validate_assign($1) != 0) {
 			YYERROR;
 		    }
 		    if (type_check_assignment($1) != 0) {

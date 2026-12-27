@@ -91,11 +91,6 @@ static int call_reg(char* c)
 	return -1;
 }
 
-static struct param* call_get_param_list(struct call* c)
-{
-	return c->name->params;
-}
-
 void call_add_tac(struct call* c)
 {
 	if (strcmp(c->name->entry.name, "__exit__") == 0) {
@@ -116,8 +111,6 @@ void call_add_tac(struct call* c)
 
 	int reg_cnt = call_store_regs("int");
 	int reg_fp_cnt = call_store_regs("real");
-
-	struct tac* allocs = NULL;
 
 	while (args != NULL) {
 		char* type = NULL;
