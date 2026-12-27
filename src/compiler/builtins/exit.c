@@ -68,6 +68,9 @@ void exit_add_tac(struct call* e)
 		tac_printf(&args_tac->l, "%s_%%tr%d", sym_get_type(a->u.id.sym), get_exit_reg());
 		args_tac->r = strdup(a->u.id.sym->entry.name);
 		break;
+	case ARG_CALL:
+		fprintf(stderr, "exit: call arguments are not supported\n");
+		exit(1);
 	}
 	tac_add(args_tac);
 

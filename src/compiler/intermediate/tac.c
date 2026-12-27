@@ -466,7 +466,7 @@ void stack_init_symbol(struct symbol* s, uint64_t value)
 	struct tac* init = Tac();
 	init->op = strdup("=");
 	init->l = strdup(s->entry.name);
-	init->r = strdup("$0");
+	tac_printf(&init->r, "$%lu", value);
 	tac_add(init);
 	return;
 }

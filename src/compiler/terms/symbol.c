@@ -105,4 +105,6 @@ char* sym_get_type(struct symbol* s)
 		return s->declare->type;
 	}
 
+	fprintf(stderr, "Unknown symbol type\n");
+	exit(1);
 }

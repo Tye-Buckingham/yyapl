@@ -1,6 +1,7 @@
 #include "real2int.h"
 
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -66,6 +67,9 @@ void real2int_add_tac(struct call* r2i)
 		tac_printf(&args_tac->l, "%s_%%tr%d", "int", get_ret_reg());
 		args_tac->r = strdup(a->u.id.sym->entry.name);
 		break;
+	case ARG_CALL:
+		fprintf(stderr, "real2int: call arguments are not supported\n");
+		exit(1);
 	}
 	tac_add(args_tac);
 
