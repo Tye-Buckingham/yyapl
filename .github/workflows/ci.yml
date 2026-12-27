@@ -41,3 +41,29 @@ jobs:
         with:
           name: out
           path: out/
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Lint
+        run: nix develop -c make lint
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, ubsan]
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Benchmarks (amd64)
+        run: nix develop -c make SANITIZER=${{ matrix.sanitizer }} benchmark_runner
+      - name: Benchmarks (riscv)
+        if: success() || failure()
+        run: nix develop -c make SANITIZER=${{ matrix.sanitizer }} BACKEND=riscv benchmark_runner

@@ -234,11 +234,11 @@ $(SRC_BUILD)/lex.amd64.c: $(AMD64_GRAMMAR_DIR)/lexer.lex $(SRC_BUILD)/amd64.tab.
 
 # === Compilation rules ===
 $(SRC_BUILD)/yyapl.o: yyapl.c | $(SRC_BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -Werror -c $< -o $@
 
 $(SRC_BUILD)/%.o: $(SRC_DIR)/%.c $(SRC_BUILD)/comp.tab.h $(SRC_BUILD)/amd64.tab.h | $(SRC_BUILD)
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -Werror -c $< -o $@
 
 $(SRC_BUILD)/%.o: $(SRC_BUILD)/%.c | $(SRC_BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -262,4 +262,10 @@ clean_gen:
 	rm -f $(SRC_BUILD)/comp.tab.c $(SRC_BUILD)/comp.tab.h $(SRC_BUILD)/comp.tab.o $(SRC_BUILD)/comp.output
 	rm -f $(SRC_BUILD)/amd64.tab.c $(SRC_BUILD)/amd64.tab.h $(SRC_BUILD)/amd64.tab.o $(SRC_BUILD)/amd64.output
 
-.PHONY: all clean test_arm
+# === Format and lint checks ===
+lint:
+	zig fmt --check src/compiler/target/riscv
+	rustfmt --edition 2024 --check src/compiler/target/arm/*.rs $(RUST_OBJDUMP_DIR)/src/*.rs
+	shellcheck -x -S warning benchmark/run.sh
+
+.PHONY: all clean test_arm lint

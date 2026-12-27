@@ -1,4 +1,4 @@
-use std::ffi::{c_char, CStr, OsStr};
+use std::ffi::{CStr, OsStr, c_char};
 use std::fmt;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
