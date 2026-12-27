@@ -89,6 +89,7 @@ static void add_false_label(void)
 	t->op = strdup("L");
 	t->r = strdup("");
 
+	// TODO: fragile
 	tac_printf(&t->l, "Lfalse_%d:", label_counter++);
 
 	tac_add(t);

@@ -10,6 +10,7 @@ enum stm_rval_type {
 	STM_RVALUE_CALL,
 	STM_RVALUE_AWAIT,
 	STM_RVALUE_COND,
+	STM_RVALUE_LOOP,
 	STM_RVALUE_RET,
 	STM_RVALUE_RECORD,
 	STM_ERROR_RECOVERY
@@ -20,6 +21,7 @@ struct declare;
 struct func;
 struct call;
 struct cond;
+struct loop;
 struct ret;
 struct record;
 
@@ -31,6 +33,7 @@ struct stm {
 		struct func* func;
 		struct call* call;
 		struct cond* cond;
+		struct loop* loop;
 		struct ret* ret;
 		struct record* record;
 	} rval;

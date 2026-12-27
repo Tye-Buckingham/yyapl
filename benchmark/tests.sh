@@ -26,6 +26,8 @@ declare -A benchmarks=(
     ["compound_exp_all"]=12 # (12.5) but remainder is gone
     ["real_compound_exp_all"]=54
     ["include"]=10
+    ["cond_plain"]=7
+    ["loop"]=16
     # ["thread"]=10 needs libs linking
     # ["test"]=0
 )
