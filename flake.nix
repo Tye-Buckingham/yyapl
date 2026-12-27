@@ -89,6 +89,9 @@ HEADER
             rustc
             cargo   # needed for `cargo clean` and iterative dev
             zig
+            # Linting
+            rustfmt
+            shellcheck
             # Testing
             valgrind
             lcov
@@ -107,6 +110,7 @@ HEADER
             echo "  make yyapl                     — build"
             echo "  make test_runner               — tests + coverage"
             echo "  make BACKEND=riscv benchmark_runner — benchmarks"
+            echo "  make lint                      — format and lint checks"
           '';
         };
       }
