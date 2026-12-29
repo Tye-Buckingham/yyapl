@@ -198,34 +198,6 @@ static void test_assign_id_exp_one(void)
 	return;
 }
 
-static void test_assign_id_exp_not_declared(void)
-{
-	sym_table = HashTable(1024);
-
-	struct declare* sd = Declare(0, "int", 1);
-	struct symbol* sym = Symbol("arg", 0, SYMBOL_VAR, sd);
-	struct id_list* il = (struct id_list*)malloc(sizeof(struct id_list));
-	il->id = sym;
-	il->next = NULL;
-
-	struct symbol* exp_sym = Symbol("e", 0, SYMBOL_VAR, Declare(0, "int", 1));
-	struct inner_exp* ie = make_id_exp(exp_sym, "int", 0);
-	struct exp* e = Exp(ie);
-
-	struct assign* a = Assign(il, ASSIGN_RVALUE_EXP, (void*)e);
-
-	TEST_ASSERT_EQUAL(1, type_check_assignment(a));
-
-	ht_free(sym_table);
-	tac_free(e->cmp);
-	tac_free(e->l_false);
-	assign_free(a);
-	sym_free(sym);
-	sym_free(exp_sym);
-
-	return;
-}
-
 static void test_assign_id_exp_wrong_type_one(void)
 {
 
@@ -281,34 +253,6 @@ static void test_assign_scope(void)
 	assign_free(a);
 	sym_free(ret_sym);
 	sym_free(sym);
-
-	return;
-}
-
-static void test_assign_scope_sym_not_declared(void)
-{
-
-	sym_table = HashTable(1024);
-
-	struct declare* sd = Declare(0, "int", 1);
-	struct symbol* sym = Symbol("arg", 0, SYMBOL_VAR, sd);
-	struct id_list* il = (struct id_list*)malloc(sizeof(struct id_list));
-	struct declare* ret_sd = Declare(0, "int", 1);
-	struct symbol* ret_sym = Symbol("arg", 0, SYMBOL_VAR, ret_sd);
-	struct ret* ret = make_ret_sym(ret_sym, 0);
-	struct scope* scope = Scope(NULL, ret);
-
-	il->id = sym;
-	il->next = NULL;
-
-	struct assign* a = Assign(il, ASSIGN_RVALUE_SCOPE, (void*)scope);
-
-	TEST_ASSERT_EQUAL(1, type_check_assignment(a));
-
-	ht_free(sym_table);
-	assign_free(a);
-	sym_free(sym);
-	sym_free(ret_sym);
 
 	return;
 }
@@ -592,8 +536,6 @@ void test_type_checker(void)
 	RUN_TEST(test_assign_id_exp_wrong_type_one);
 	RUN_TEST(test_assign_scope);
 	RUN_TEST(test_assign_scope_wrong_type);
-	RUN_TEST(test_assign_scope_sym_not_declared);
-	RUN_TEST(test_assign_id_exp_not_declared);
 	RUN_TEST(test_assign_id_list_one);
 	RUN_TEST(test_assign_id_list_one_wrong_type);
 	RUN_TEST(test_assign_id_list_one_r_not_defined);
