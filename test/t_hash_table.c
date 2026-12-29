@@ -45,6 +45,7 @@ static void test_add_to_ht_then_del(void)
 
 	struct declare* d0 = Declare(1, "real", 1);
 	struct symbol* s = Symbol("abc", 0, SYMBOL_VAR, d0);
+	s->entry.type = ENTRY_SYMBOL;
 	ht = ht_add(ht, (struct entry*)s);
 	TEST_ASSERT_EQUAL(1, ht_exists(ht, (struct entry*)s));
 
@@ -68,6 +69,7 @@ static void test_add_two_ht_then_del_one(void)
 
 	struct declare* d1 = Declare(1, "real", 1);
 	struct symbol* s_cp = Symbol("abc", 0, SYMBOL_VAR, d1);
+	s_cp->entry.type = ENTRY_SYMBOL;
 	ht = ht_add(ht, (struct entry*)s_cp);
 	TEST_ASSERT_EQUAL(1, ht_exists(ht, (struct entry*)s_cp));
 
@@ -87,8 +89,11 @@ static void test_del_all(void)
 	struct declare* d3 = Declare(1, "real", 1);
 
 	struct symbol* s0 = Symbol("abc", 0, SYMBOL_VAR, d0);
+	s0->entry.type = ENTRY_SYMBOL;
 	struct symbol* s1 = Symbol("abc", 0, SYMBOL_VAR, d1);
+	s1->entry.type = ENTRY_SYMBOL;
 	struct symbol* s2 = Symbol("abc", 0, SYMBOL_VAR, d2);
+	s2->entry.type = ENTRY_SYMBOL;
 
 	struct symbol* s3 = Symbol("abc", 0, SYMBOL_VAR, d3);
 
@@ -111,6 +116,7 @@ static void test_del_scope(void)
 	struct declare* d3 = Declare(1, "real", 1);
 
 	struct symbol* s0 = Symbol("0", 0, SYMBOL_VAR, d0);
+	s0->entry.type = ENTRY_SYMBOL;
 	struct symbol* s1 = Symbol("0", 0, SYMBOL_VAR, d1);
 	struct symbol* s2 = Symbol("1", 1, SYMBOL_VAR, d2);
 
@@ -167,6 +173,7 @@ static void test_del_empty_scope_inner_scope(void)
 
 	struct symbol* s0 = Symbol("0", 0, SYMBOL_VAR, d0);
 	struct symbol* s1 = Symbol("0", 1, SYMBOL_VAR, d1);
+	s1->entry.type = ENTRY_SYMBOL;
 
 	struct symbol* s2 = Symbol("0", 1, SYMBOL_VAR, d2);
 
@@ -189,6 +196,7 @@ static void test_del_empty_scope_outer_scope(void)
 	struct declare* d2 = Declare(1, "real", 1);
 
 	struct symbol* s0 = Symbol("0", 0, SYMBOL_VAR, d0);
+	s0->entry.type = ENTRY_SYMBOL;
 	struct symbol* s1 = Symbol("0", 1, SYMBOL_VAR, d1);
 
 	struct symbol* s2 = Symbol("0", 0, SYMBOL_VAR, d2);

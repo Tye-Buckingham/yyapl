@@ -42,6 +42,17 @@ jobs:
           name: out
           path: out/
 
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Unit tests
+        run: nix develop -c make test_runner
+      - name: Unit tests (arm)
+        if: success() || failure()
+        run: nix develop -c make test_arm
+
   lint:
     runs-on: ubuntu-latest
     steps:
